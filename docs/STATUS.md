@@ -34,7 +34,7 @@ The audit is on branch `audit/performance-2026-12-13` (`docs/audit-2026-12-13/`)
 | 1 | Chunk the WAV export | G-1.1 | XenSound done (`createOfflineRender` windows). XenStudio `renderSong` is on its branch `perf/chunked-export`, not merged; its equivalence test is flaky (dry case passed, then failed with 11 561 LSB on the same code) and needs fixing first. |
 | 2 | Instrument the budget | G-0.1, G-0.2, G-0.3, G-0.5 | XenSound done. XenStudio's warning before Play (G-0.3) is on a local branch and needs XenStudio's XenSound pin moved to `dev`; the calibration settings UI (G-0.5) is not started. |
 | 3 | Fix effects racks | G-2.1, G-4.1, G-4.2, G-2.4, G-1.2 | Done (plus G-4.5, a 2× rack drive charged 8 OVE). G-4.2 helps quiet and sparse material; loud reverbs reach their modelled tail first. |
-| 4 | Cull muted tracks, share the tempo table | G-2.2, G-2.3 | **Next.** G-2.2 is XenStudio only; G-2.3 needs XenSound (engine, worklet store) and XenStudio. |
+| 4 | Cull muted tracks, share the tempo table | G-2.2, G-2.3 | XenSound side of G-2.3 done (`prepareTempoTable`, 23.2 KB → 1.0 KB per voice). **Next:** XenStudio sends one table per run, and culls muted tracks (G-2.2). |
 | 5 | Centralized polyphonic worklet, then decide on WASM SIMD | G-5.1, G-5.2 | Not started. |
 
 Also done: G-1.3, G-1.4, G-1.5, G-1.6 (correctness), G-3.1 (overload policies). Not started: G-0.4

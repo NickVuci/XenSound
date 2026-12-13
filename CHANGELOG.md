@@ -82,6 +82,13 @@ From the 2026-12-13 audio performance audit (`docs/audit-2026-12-13`, branch `au
   still get a token (`skipped: true`), so the transport keeps playing. On the 1 651-event Tidal Prism
   fixture at 512 OVE both policies play to the end (peak 512): admit-and-report skips 609 notes,
   steal-releases ends 902 releasing voices early and skips 472, all reported.
+- **Shared tempo table** (G-2.3). `await engine.prepareTempoTable({t, b})` validates a run's beat clock
+  once (up to 65 536 knots), posts it to the worklet store, and returns a frozen handle. Voices pass it
+  as `timing.beats` with `timing.until` (the project time their clock must cover) instead of carrying
+  up to 1 024 knots each: a hybrid voice's processor configuration falls from 23.2 KB to 1.0 KB (JSON,
+  1 024-knot clock). The kernel reads the shared table offset by the voice's onset; synced delays read
+  only the knots the voice covers. Inline clocks still work. In Chrome a shared table sounds like the
+  same knots inline (4.8 × 10⁻⁷, tempo-synced LFO and delay on a ramp).
 
 ## 0.2.0 — 2026-12-12: foundation hardening
 

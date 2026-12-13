@@ -45,7 +45,13 @@ class HybridVoice extends AudioWorkletProcessor {
     if (!this.voice) {
       const tables = new Map();
       for (const id of this.ids) { const t = store.get('xs-table:' + id); if (!t) { L.fill(0); if (R) R.fill(0); return true; } tables.set(id, t); }
-      try { this.voice = new HK.Voice(this.cfg, tables, sampleRate); }
+      let cfg = this.cfg;
+      if (cfg.clock && cfg.clock.table) {
+        const clock = store.get('xs-tempo:' + cfg.clock.table);
+        if (!clock) { L.fill(0); if (R) R.fill(0); return true; }
+        cfg = {...cfg, clock: {t: clock.t, b: clock.b, origin: cfg.clock.origin, bpm: cfg.clock.bpm}};
+      }
+      try { this.voice = new HK.Voice(cfg, tables, sampleRate); }
       catch (error) { this.failed = true; this.port.postMessage({error: String(error && error.message || error)}); L.fill(0); if (R) R.fill(0); return true; }
     }
     const P = this.params;

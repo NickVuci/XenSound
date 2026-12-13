@@ -104,6 +104,34 @@ async function run(engine) {
         check('silence bypass: gaps between delay echoes are not silence (output unchanged, section kept)',
           echo.maxDiff <= 1e-6 && echo.racksWith > 0 && echo.peak > 1e-3, echo);
       }
+      {
+        // Shared tempo table (G-2.3): voices that reference one table sound the same as voices that
+        // carry the same knots inline (tempo-synced LFO in the kernel, synced delay in the rack).
+        const {createOfflineRender: render} = await import(base + 'offline.mjs');
+        const walk = X.HYBRID_PRESETS.find(p => p.presetId === 'xss.pad-walk');
+        const values = {...walk.values, 'fx.delay.mix': 0.3, 'fx.delay.sync': '1/4', 'fx.delay.feedback': 0.4};
+        const inst = instantiate({definition: {id: 'xs.hybrid', version: 1}, values}, {instanceId: 'w'});
+        const knots = {t: [], b: []};   // 80 -> 160 bpm ramp over 20 s, 0.1 s knots
+        for (let k = 0, beat = 0; k <= 400; k++) { const t = k * 0.1; knots.t.push(t); knots.b.push(beat); beat += 0.1 * (80 + 4 * (t + 0.05)) / 60; }
+        const notes = [[1.0, 2.2], [4.3, 1.5], [7.7, 2.0]];
+        async function play(shared) {
+          const r = await render({seconds: 13, channels: 2, engineOptions: {outputLimiter: false}});
+          await r.engine.prepareInstruments([inst]);
+          const table = shared ? await r.engine.prepareTempoTable(knots) : null;
+          r.engine.scheduleInstrumentVoices(notes.map(([on, dur], i) => {
+            const until = on + dur + 2;
+            let beats = table;
+            if (!shared) { const lo = knots.t.findLastIndex(t => t <= on), hi = Math.min(knots.t.length - 1, knots.t.findLastIndex(t => t <= until) + 1);
+              beats = {t: knots.t.slice(lo, hi + 1), b: knots.b.slice(lo, hi + 1)}; }
+            return {voiceId: 'w' + i, onsetAudioSeconds: on, releaseAudioSeconds: on + dur, frequencyHz: 196 * 1.25 ** i, dynamic: 0.05,
+              instrument: inst, timing: {age: 0, projectSeconds: on, beats, ...(shared ? {until} : {})}};
+          }), {groupId: 'g'});
+          return (await r.render()).channels;
+        }
+        const inline = await play(false), shared = await play(true);
+        const d = Math.max(maxDiff(inline[0], shared[0]), maxDiff(inline[1], shared[1]));
+        check('a shared tempo table sounds like the same knots inline (synced LFO and delay, <= 1e-6)', d <= 1e-6 && peak(inline[0]) > 1e-3, {maxDiff: d, peak: peak(inline[0])});
+      }
       return results;
     }, base);
   } finally { await browser.close(); }

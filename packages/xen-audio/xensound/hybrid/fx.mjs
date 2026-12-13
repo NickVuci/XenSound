@@ -66,14 +66,29 @@ export function fxCost(v) {
   return c;
 }
 
+/**
+ * The knots of a voice's beat clock it can reach: all of an inline clock; for a shared tempo table
+ * (G-2.3), those spanning [projectSeconds, until] (until defaults to 60 s after the onset).
+ * Returns {t, b, lo, hi} (indices lo..hi inclusive) or null.
+ */
+export function clockKnots(timing) {
+  const beats = timing?.beats;
+  if (!beats || !beats.t.length) return null;
+  const {t, b} = beats;
+  if (!beats.tempoTable) return {t, b, lo: 0, hi: t.length - 1};
+  const find = x => { let lo = 0, hi = t.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (t[m] <= x) lo = m; else hi = m - 1; } return lo; };
+  const from = timing.projectSeconds, until = timing.until ?? from + 60;
+  return {t, b, lo: find(from), hi: Math.min(t.length - 1, find(until) + 1)};
+}
+
 /** Tempo (bpm) at the voice's onset from its timing (beat clock knots or the fallback tempo). */
 export function tempoAt(timing) {
-  const beats = timing?.beats;
-  if (beats && beats.t.length > 1) {
+  const k = clockKnots(timing);
+  if (k && k.hi > k.lo) {
     const s = timing.projectSeconds + (timing.age ?? 0);
-    let i = 0;
-    while (i + 2 < beats.t.length && beats.t[i + 1] <= s) i++;
-    return 60 * (beats.b[i + 1] - beats.b[i]) / (beats.t[i + 1] - beats.t[i]);
+    let i = k.lo;
+    while (i + 1 < k.hi && k.t[i + 1] <= s) i++;
+    return 60 * (k.b[i + 1] - k.b[i]) / (k.t[i + 1] - k.t[i]);
   }
   return timing?.bpm ?? 120;
 }
@@ -92,12 +107,12 @@ export const delayTail = (v, t) => { const fb = v['fx.delay.feedback']; return f
  * Null for an unsynced or inactive delay, or without a beat clock (the fallback tempo then applies).
  */
 export function delayPlan(v, timing, at) {
-  const beats = timing?.beats;
-  if (!stage.delay(v) || v['fx.delay.sync'] === 'off' || !beats || beats.t.length < 2 || !Number.isFinite(at)) return null;
+  const k = clockKnots(timing);
+  if (!stage.delay(v) || v['fx.delay.sync'] === 'off' || !k || k.hi <= k.lo || !Number.isFinite(at)) return null;
   const offset = at - timing.projectSeconds - (timing.age ?? 0), points = [];
-  for (let i = 0; i + 1 < beats.t.length; i++) {
-    const db = beats.b[i + 1] - beats.b[i], dt = beats.t[i + 1] - beats.t[i];
-    if (db > 0) points.push([(beats.t[i] + beats.t[i + 1]) / 2 + offset, delaySeconds(v, 60 * db / dt)]);
+  for (let i = k.lo; i < k.hi; i++) {
+    const db = k.b[i + 1] - k.b[i], dt = k.t[i + 1] - k.t[i];
+    if (db > 0) points.push([(k.t[i] + k.t[i + 1]) / 2 + offset, delaySeconds(v, 60 * db / dt)]);
   }
   return points.length ? {offset, points} : null;
 }
@@ -293,12 +308,12 @@ export const FX_IDLE = 0.05;
 
 /** The longest delay time (seconds) a voice with this timing drives its section to: delayPlan's points, or the fixed time. */
 export function longestDelay(v, timing) {
-  const beats = timing?.beats;
-  if (v['fx.delay.sync'] !== 'off' && beats && beats.t.length > 1) {
+  const k = clockKnots(timing);
+  if (v['fx.delay.sync'] !== 'off' && k && k.hi > k.lo) {
     let longest = 0;
-    for (let i = 0; i + 1 < beats.t.length; i++) {
-      const db = beats.b[i + 1] - beats.b[i];
-      if (db > 0) longest = Math.max(longest, delaySeconds(v, 60 * db / (beats.t[i + 1] - beats.t[i])));
+    for (let i = k.lo; i < k.hi; i++) {
+      const db = k.b[i + 1] - k.b[i];
+      if (db > 0) longest = Math.max(longest, delaySeconds(v, 60 * db / (k.t[i + 1] - k.t[i])));
     }
     if (longest > 0) return longest;
   }

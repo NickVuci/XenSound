@@ -47,6 +47,7 @@ export function registerEngine(engine) {
 }
 
 export const findEngine = engineId => engines.get(engineId) ?? null;
+export const registeredEngines = () => [...engines.values()];
 
 /**
  * Register the expression (automation and modulation) handler. Without one, expression fields other

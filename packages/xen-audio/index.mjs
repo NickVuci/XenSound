@@ -7,7 +7,7 @@
 // oscillator path; every other instrument plays through a registered engine (the synthesis layer's
 // hybrid engine, D-049).
 import {validateInstance, resolveVoiceParameters, costPerVoice, tailSecondsFor} from './sound/instrument.mjs';
-import {findEngine, getExpressionHandler, getInstanceAdapter} from './sound/registry.mjs';
+import {findEngine, getExpressionHandler, getInstanceAdapter, registeredEngines} from './sound/registry.mjs';
 import {MIN_FREQUENCY, MAX_FREQUENCY, isAudibleFrequency} from "../xen-math/frequency.mjs";
 import {checkLimiterOptions, loadLimiter, createLimiterNode, limiterLatencyFrames, LIMITER_DEFAULTS} from './limiter.mjs';
 export {MIN_FREQUENCY, MAX_FREQUENCY, isAudibleFrequency, LIMITER_DEFAULTS};
@@ -849,10 +849,21 @@ export function createXenAudioEngine({
    * Optional voice timing (XenSound Studio, D-037), passed to engines that restore their state on a
    * seek: {age: seconds since the musical onset at onsetAudioSeconds, projectSeconds: project time of
    * the musical onset, bpm?: fallback tempo, beats?: {t: project seconds, b: project beats} piecewise
-   * linear knots (≤ 1024, t strictly increasing, b nondecreasing)}. Engines that ignore it are unchanged.
+   * linear knots (≤ 1024, t strictly increasing, b nondecreasing), or a shared table from
+   * prepareTempoTable, with until?: the project time the voice's clock must cover (its release plus
+   * tail; default projectSeconds + 60)}. Engines that ignore it are unchanged.
    */
   function checkTiming(timing) {
     if (timing === undefined || timing === null) return null;
+    if (timing.beats && tempoTables.has(timing.beats)) {
+      // A shared tempo table (G-2.3): validated once by prepareTempoTable, referenced, not copied.
+      const fin = x => typeof x === 'number' && Number.isFinite(x);
+      if (!fin(timing.age) || timing.age < 0 || !fin(timing.projectSeconds) || (timing.until !== undefined && !fin(timing.until)) ||
+          (timing.bpm !== undefined && !(fin(timing.bpm) && timing.bpm > 0 && timing.bpm <= 2000)))
+        throw new RangeError('Invalid voice timing.');
+      return Object.freeze({age: timing.age, projectSeconds: timing.projectSeconds, beats: timing.beats,
+        ...(timing.until !== undefined ? {until: timing.until} : {}), ...(timing.bpm !== undefined ? {bpm: timing.bpm} : {})});
+    }
     const fin = x => typeof x === 'number' && Number.isFinite(x);
     if (typeof timing !== 'object' || !fin(timing.age) || timing.age < 0 || !fin(timing.projectSeconds))
       throw new RangeError('Invalid voice timing.');
@@ -979,6 +990,30 @@ export function createXenAudioEngine({
     return {instruments: valid.length};
   }
 
+  // Shared tempo tables (G-2.3): one validated, frozen beat clock per run instead of a copy per voice.
+  const tempoTables = new WeakSet();
+  let tempoSequence = 0;
+  /**
+   * Validate a project beat clock {t: project seconds (strictly increasing), b: beats (nondecreasing)},
+   * at most 65 536 knots, and post it to every engine that keeps one per context. Resolves a frozen
+   * handle {tempoTable, t, b} to pass as voice timing `beats` (with `until`).
+   */
+  async function prepareTempoTable({t, b} = {}) {
+    if (disposed) throw Error('Audio engine is disposed.');
+    const fin = x => typeof x === 'number' && Number.isFinite(x);
+    if (!Array.isArray(t) && !ArrayBuffer.isView(t) || !Array.isArray(b) && !ArrayBuffer.isView(b) || t.length !== b.length ||
+        t.length < 1 || t.length > 65536 || Array.prototype.some.call(t, (x, i) => !fin(x) || (i && !(x > t[i - 1]))) ||
+        Array.prototype.some.call(b, (x, i) => !fin(x) || (i && x < b[i - 1])))
+      throw new RangeError('Invalid tempo table.');
+    const handle = Object.freeze({tempoTable: 'tempo-' + (++tempoSequence), t: Object.freeze(Array.from(t)), b: Object.freeze(Array.from(b))});
+    tempoTables.add(handle);
+    if (context && context.state !== 'closed') {
+      const r = resourcesFor(context);
+      for (const engine of registeredEngines()) if (engine.prepareTempo) await engine.prepareTempo({context, resources: r, table: handle});
+    }
+    return handle;
+  }
+
   function getInstrumentInfo(instance) {
     const {definition, values} = resolveVoiceParameters(instrumentOf(instance));
     return {definition: {id: definition.definitionId, version: definition.version}, engine: definition.engine,
@@ -1025,6 +1060,7 @@ export function createXenAudioEngine({
     reserveAudioCost,
     startInstrumentVoice,
     prepareInstruments,
+    prepareTempoTable,
     getInstrumentInfo,
     /**
      * D-025 extension points for the xensound layer (mixer, effects). `router(busId)` returns the
