@@ -1,29 +1,5 @@
 # Changelog
 
-## Unreleased: performance audit, Phases 0–2 (XenSound tasks)
-
-From the 2026-12-13 audio performance audit (`docs/audit-2026-12-13`, branch `audit/performance-2026-12-13`).
-
-- **Chunked offline rendering** (G-1.1). `createOfflineRender().render({window, chunkSeconds, leadSeconds})`
-  and `renderOffline({scheduleWindow})` schedule each second of the song while the render is suspended
-  just before it, so export cost grows with the number of notes instead of notes × song length. In
-  Chrome a 300-note song matched the upfront render to 4.8 × 10⁻⁷ and rendered 3–4× faster. Without
-  `OfflineAudioContext.suspend()` it falls back to upfront scheduling. New helper `eventsInWindow(events, from, to)`.
-- **OVE breakdown** (G-0.2). `getStatus().budgetBreakdown` = `{voices, racks, mixer}`. Budget errors
-  name the shares (`… (voices 190.3, racks 337.1, mixer 24).`) and carry `error.budgetBreakdown`.
-  `reserveAudioCost(cost, owner)` takes an optional owner, `'mixer'` (default) or `'racks'`.
-- **Live load meter** (G-0.1). `getStatus().load` = `{supported, underrunsPerMinute, clockRatio, seconds}`,
-  sampled every 500 ms from `AudioContext.playbackStats` (where the browser has it) and the audio clock.
-- **Racks are released on cancel** (G-1.2). `cancelGroup` / `cancelRevision` (pause, seek) retire, with
-  the 60 ms fade, every effects rack that only the cancelled voices used. Their cost is released at
-  once instead of after the reverb or delay tail. This also cuts the tail on pause and seek, as Stop already did.
-- **Rack preflight matches rack identity** (G-1.3). A voice routed to a second destination is charged
-  its own rack before admission. An engine's `insertCost` may now return `{cost, key}`.
-- **O(1) budget accounting** (G-1.6): totals are kept by owner as voices start and end.
-- **Reverb impulse cache** (G-2.1): one impulse per context and (size, damping, pre-delay), shared by
-  racks and rebuilds (up to 16 per context).
-- `npm test` runs the package tests on Windows too (G-1.5).
-
 ## 0.2.0 — 2026-12-12: foundation hardening
 
 - **Output limiter** ahead of the protector (D-043). Dense chords and full-dynamic notes are turned
