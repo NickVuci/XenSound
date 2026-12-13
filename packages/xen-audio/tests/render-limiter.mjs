@@ -107,6 +107,17 @@ async function run(engine) {
         check('renderOffline: equal to the protector-only render (<= 1e-6), full length', maxDiff(r.channels[0], ref.channels[0]) <= 1e-6 && r.channels[0].length === 0.8 * SR,
           {diff: maxDiff(r.channels[0], ref.channels[0]), length: r.channels[0].length});
       }
+      // 8. createOfflineRender with a clock: Stop at 0.5 s silences within the 60 ms fade.
+      {
+        const {createOfflineRender} = await import(base + 'offline.mjs');
+        let now = null;
+        const f = await createOfflineRender({seconds: 1, channels: 1, clock: () => now ?? 0});
+        f.engine.scheduleFrequencyVoices(tones([330], 0.2, 0.1, 0.9), {groupId: 'g'});
+        now = 0.5; f.engine.cancelGroup('g'); now = null;
+        const pcm = (await f.render()).channels[0];
+        check('createOfflineRender: clock-shifted Stop silent 70 ms later, sounding before', peak(pcm, 0.57) === 0 && peak(pcm, 0.45, 0.5) > 0.1,
+          {after: peak(pcm, 0.57), before: peak(pcm, 0.45, 0.5)});
+      }
       return results;
     }, base);
   } finally { await browser.close(); }

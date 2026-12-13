@@ -7,7 +7,7 @@
   reported in `getStatus().outputStageLatencyMs`, `outputLatency()` and `audibleTime()`.
 - **Public API** (D-044): `instruments.mjs`, `synthesis.mjs`, `offline.mjs` and `analysis.mjs` join
   `index.mjs` as the only supported imports; package `exports` map; frozen API surface test.
-- **`renderOffline()`** (D-045) for exports and measurements, aligned to the audio clock.
+- **`renderOffline()` and `createOfflineRender()`** (D-045) for exports, tests and measurements, aligned to the audio clock.
 - **Worklet failures reach `onError`** (D-046) instead of playing silence.
 - XenCore pinned by Git commit; Playwright pinned as a dev dependency (D-047).
 - `npm run test:browser` runs every real-browser suite; CI runs it in Chromium, Firefox and WebKit (D-048).

@@ -198,6 +198,7 @@
   "workletsReady"
  ],
  "offline": [
+  "createOfflineRender",
   "offlineAdapter",
   "renderOffline"
  ],
