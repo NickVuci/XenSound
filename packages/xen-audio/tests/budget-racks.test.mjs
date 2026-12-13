@@ -24,7 +24,7 @@ if (!findEngine(HYBRID.engine)) registerEngine(Object.freeze({engineId: HYBRID.e
   },
   insert: insertFx, insertCost: pendingFxCost}));
 
-function fixture({budget = 512, stats} = {}) {
+function fixture({budget = 512, stats, engine = {}} = {}) {
   const listeners = new Set(), nodes = [], sources = [], buffers = [];
   const param = () => ({value: 0, events: [],
     setValueAtTime(v, t) { this.events.push(['set', v, t]); }, linearRampToValueAtTime(v, t) { this.events.push(['lin', v, t]); },
@@ -60,7 +60,7 @@ function fixture({budget = 512, stats} = {}) {
       return b;
     }};
   const errors = [];
-  const audio = createXenAudioEngine({createContext: () => ctx, budget, outputLimiter: false, onError: e => errors.push(e)});
+  const audio = createXenAudioEngine({createContext: () => ctx, budget, outputLimiter: false, onError: e => errors.push(e), ...engine});
   return {audio, ctx, nodes, sources, buffers, errors};
 }
 
@@ -313,4 +313,49 @@ test('the 2× rack drive is charged its 4× measurement × the measured 2×/4× 
   const d = JSON.parse(readFileSync(new URL('../bench/results/fx-drive-2x-2026-12-13.json', import.meta.url), 'utf8'));
   const ratio = FX_COST.drive / (d.reference4xOVE * d.medianRatio);
   assert.ok(ratio >= 0.9 && ratio <= 1.1, 'drive charged ' + FX_COST.drive + ', measured ' + d.reference4xOVE * d.medianRatio);
+});
+
+// ---- G-3.1: overload policies ------------------------------------------------------------------
+test("'stop' (default) still rejects the whole window; an unknown policy is refused", async () => {
+  const f = fixture({budget: 3 * VOICE_COST}); await f.audio.prepare();
+  const dry = make('d', {});
+  assert.equal(f.audio.getOverloadPolicy(), 'stop');
+  assert.throws(() => f.audio.scheduleInstrumentVoices([1, 2, 3, 4].map(i => ev('v' + i, dry)), {groupId: 't'}), /budget exceeded/);
+  assert.equal(f.audio.getStatus().budgetUsed, 0);
+  assert.throws(() => f.audio.setOverloadPolicy('drop-quietly'), RangeError);
+  assert.throws(() => fixture({engine: {overloadPolicy: 'nope'}}), RangeError);
+});
+
+test("'admit-and-report' admits voices in onset order while they fit and reports every skipped one", async () => {
+  const reports = [];
+  const f = fixture({budget: RACK + 2 * VOICE_COST, engine: {overloadPolicy: 'admit-and-report', onOverload: r => reports.push(r)}});
+  await f.audio.prepare();
+  const a = make('a');
+  const list = [ev('late', a, {onsetAudioSeconds: 11.2}), ev('first', a, {onsetAudioSeconds: 11}), ev('second', a, {onsetAudioSeconds: 11.1})];
+  const tokens = f.audio.scheduleInstrumentVoices(list, {groupId: 't'});
+  assert.equal(tokens.length, 3, 'one token per event, so the transport keeps going');
+  assert.deepEqual(tokens.filter(t => t.skipped).map(t => t.voiceId), ['late']);
+  assert.equal(f.audio.getStatus().budgetUsed, RACK + 2 * VOICE_COST);
+  assert.deepEqual(reports.map(r => [r.kind, r.voiceId, r.onset]), [['skipped', 'late', 11.2]]);
+  assert.ok(reports[0].neededOVE > reports[0].budget);
+  assert.deepEqual(f.audio.getOverloadReport().map(r => r.voiceId), ['late']);
+  assert.deepEqual(f.audio.getStatus().overload, {policy: 'admit-and-report', skipped: 1, stolen: 0});
+  f.audio.clearOverloadReport();
+  assert.deepEqual(f.audio.getOverloadReport(), []);
+});
+
+test("'steal-releases' ends the oldest releasing voices first, reports them, and skips only what still does not fit", async () => {
+  const reports = [];
+  const f = fixture({budget: 3 * VOICE_COST, engine: {overloadPolicy: 'steal-releases', onOverload: r => reports.push(r)}});
+  await f.audio.prepare();
+  const dry = make('d', {});
+  // Three voices: two already past their musical release (in their tail), one held.
+  f.audio.scheduleInstrumentVoices([ev('old', dry, {onsetAudioSeconds: 10, releaseAudioSeconds: 10.2}),
+    ev('older', dry, {onsetAudioSeconds: 10, releaseAudioSeconds: 10.1}), ev('held', dry, {onsetAudioSeconds: 10, releaseAudioSeconds: 20})], {groupId: 't'});
+  f.ctx.currentTime = 10.5;
+  const tokens = f.audio.scheduleInstrumentVoices([ev('n1', dry), ev('n2', dry), ev('n3', dry)], {groupId: 't'});
+  assert.deepEqual(reports.map(r => [r.kind, r.voiceId]), [['stolen', 'older'], ['stolen', 'old'], ['skipped', 'n3']]);
+  assert.deepEqual(tokens.filter(t => t.skipped).map(t => t.voiceId), ['n3']);
+  assert.equal(f.audio.getStatus().budgetUsed, 3 * VOICE_COST);
+  assert.deepEqual(f.audio.getStatus().overload, {policy: 'steal-releases', skipped: 1, stolen: 2});
 });

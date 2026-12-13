@@ -72,6 +72,16 @@ From the 2026-12-13 audio performance audit (`docs/audit-2026-12-13`, branch `au
   reads it back. Run it from a user gesture. Headless Chromium on a Linux container: 4.2 s,
   128 voices = 819 OVE stable, 256 behind (clock 0.82). Whether it matches the bench ceiling within
   ±25% is to be checked on the reference laptop. The budget does not use it yet (G-3.3 profiles).
+- **Overload policies** (G-3.1). `createXenAudioEngine({overloadPolicy, onOverload})` and
+  `setOverloadPolicy()`. `'stop'` stays the default (D-013): a window over budget is rejected whole.
+  Opt-in `'admit-and-report'` admits the window's voices in onset order while they fit (effects
+  sections counted once) and skips the rest; `'steal-releases'` first ends the oldest voices already
+  past their musical release (60 ms fade, cost released at once) and skips only what still does not
+  fit. Every skipped or stolen voice is reported: `onOverload(entry)`, `getOverloadReport()` (id,
+  time, onset, OVE), `clearOverloadReport()`, and counts in `getStatus().overload`. Skipped events
+  still get a token (`skipped: true`), so the transport keeps playing. On the 1 651-event Tidal Prism
+  fixture at 512 OVE both policies play to the end (peak 512): admit-and-report skips 609 notes,
+  steal-releases ends 902 releasing voices early and skips 472, all reported.
 
 ## 0.2.0 — 2026-12-12: foundation hardening
 

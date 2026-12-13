@@ -62,7 +62,9 @@ export function createXenAudioEngine({
   onError = () => {},
   maxVoices = 512, resumeTimeoutMs = 5000, budget = 512,
   // Output limiter ahead of the protector (limiter.mjs): true (defaults), false (protector only), or options.
-  outputLimiter = true
+  outputLimiter = true,
+  // Opt-in admission when a window exceeds the budget (G-3.1): 'stop' (default), 'admit-and-report', 'steal-releases'.
+  overloadPolicy: initialPolicy = 'stop', onOverload = () => {}
 } = {}) {
   const limiterOptions = checkLimiterOptions(outputLimiter);
   if (!Number.isFinite(budget) || budget < 1 || budget > 1e6)
@@ -575,32 +577,40 @@ export function createXenAudioEngine({
     const live = events.filter(event => event.release > now);
     if (live.length + voices.size > maxVoices)
       throw new RangeError('Audio voice capacity exceeded (' + maxVoices + ').');
+    let admitted = live;
+    const skipped = new Set();
     if (instrumentEvents.length || ove.racks || ove.mixer || direct) {
-      const newVoices = live.reduce((sum, event) => sum + (event.cost ?? 1), 0);
       // Shared inserts not built yet (effect racks) are charged once each. An engine's insertCost
       // returns a number (one insert per instance) or {cost, key} (or a list of them), the identity
       // insert() will use, so a voice routed to a second destination is charged its own rack (G-1.3).
-      const pending = new Map();
-      for (const event of live) {
+      const needs = live.map(event => {
         const name = event.definition && event.definition.engine !== 'basic-oscillator' ? event.definition.engine : null;
         const engine = name ? findEngine(name) : null;
-        if (!engine?.insertCost) continue;
-        const c = engine.insertCost(resourcesFor(context), event.values, event.instanceId, routeOf(event.busId, direct));
-        // A number (one insert per instance), {cost, key}, or a list of them (inserts in sections).
-        const items = c !== null && typeof c === 'object' ? (Array.isArray(c) ? c : [c]) : [{key: event.instanceId, cost: c}];
-        for (const item of items) {
-          const key = name + '\0' + item.key;
-          if (!pending.has(key)) pending.set(key, item.cost);
+        let inserts = [];
+        if (engine?.insertCost) {
+          const c = engine.insertCost(resourcesFor(context), event.values, event.instanceId, routeOf(event.busId, direct));
+          const items = c !== null && typeof c === 'object' ? (Array.isArray(c) ? c : [c]) : [{key: event.instanceId, cost: c}];
+          inserts = items.map(item => ({key: name + '\0' + item.key, cost: item.cost}));
         }
+        return {event, voice: event.cost ?? 1, inserts};
+      });
+      const charged = new Set();
+      let newVoices = 0, newRacks = 0;
+      for (const {voice, inserts} of needs) {
+        newVoices += voice;
+        for (const {key, cost} of inserts) if (!charged.has(key)) { charged.add(key); newRacks += cost; }
       }
-      let newRacks = 0;
-      for (const cost of pending.values()) newRacks += cost;
       const required = usedBudget() + newVoices + newRacks;
-      if (required > budget) throw budgetError(required, {voices: newVoices, racks: newRacks});
+      if (required > budget) {
+        if (overloadPolicy === 'stop') throw budgetError(required, {voices: newVoices, racks: newRacks});
+        admitted = admitWithinBudget(needs, now, required);
+        for (const event of live) if (!admitted.includes(event)) skipped.add(event);
+      }
     }
     const tokens = [], created = [];
     try {
       for (const event of live) {
+        if (skipped.has(event)) { tokens.push({voiceId: event.voiceId, skipped: true, silent: true, cancel() {}}); continue; }
         const at = Math.max(event.onset, now);
         const {hz, points} = remainingCurve(event.curve, at - event.onset);
         // Optional session fader before any shared inserts and bus processing.
@@ -613,6 +623,7 @@ export function createXenAudioEngine({
             groupId, group.revision, points, true, input ? input(direct ?? output) : direct);
         if (voice === SILENT) { tokens.push({voiceId: event.voiceId, silent: true, cancel() {}}); continue; }
         if (voice) {
+          voice.voiceId = event.voiceId;
           created.push(voice);
           tokens.push({voiceId: event.voiceId, cancel: () => silence(voice)});
         }
@@ -622,6 +633,62 @@ export function createXenAudioEngine({
       throw error;
     }
     return tokens;
+  }
+
+  // ---- Overload policies (audit G-3.1) -------------------------------------------------------
+  // 'stop' (default, D-013): a window over budget is rejected whole. 'admit-and-report': its voices
+  // are admitted one by one in onset order while they fit; the rest are skipped. 'steal-releases':
+  // before skipping a voice, the oldest voices already in their release are ended (60 ms fade) to make
+  // room. Nothing is removed silently: every skipped or stolen voice is reported (onOverload,
+  // getOverloadReport) with its id, time and the OVE involved.
+  const POLICIES = ['stop', 'admit-and-report', 'steal-releases'];
+  const REPORT_LIMIT = 10000;
+  let overloadPolicy = 'stop';
+  const overload = {skipped: 0, stolen: 0, entries: []};
+  setOverloadPolicy(initialPolicy);
+  function setOverloadPolicy(policy) {
+    if (!POLICIES.includes(policy)) throw new RangeError('Overload policy must be one of ' + POLICIES.join(', ') + '.');
+    overloadPolicy = policy;
+  }
+  function reportOverload(entry) {
+    overload[entry.kind]++;
+    if (overload.entries.length < REPORT_LIMIT) overload.entries.push(entry);
+    try { onOverload(entry); } catch (error) { onError(error); }
+  }
+  // Voices already past their musical release, oldest release first (instrument and Hz voices).
+  function releasingVoices(now) {
+    const list = [];
+    for (const voice of voices) {
+      const r = voice.musicalReleaseAt ?? voice.releaseAt;
+      if (!voice.ended && r !== null && r !== undefined && r <= now && voice.startedAt <= now) list.push([r, voice]);
+    }
+    return list.sort((a, b) => a[0] - b[0]).map(x => x[1]);
+  }
+  function admitWithinBudget(needs, now, required) {
+    const admitted = [], charged = new Set();
+    let window = 0;
+    const steal = overloadPolicy === 'steal-releases' ? releasingVoices(now) : [];
+    for (const {event, voice, inserts} of [...needs].sort((a, b) => a.event.onset - b.event.onset)) {
+      let cost = voice;
+      for (const {key, cost: c} of inserts) if (!charged.has(key)) cost += c;
+      while (usedBudget() + window + cost > budget && steal.length) {
+        const victim = steal.shift(), freed = victim.cost ?? 1;
+        // Its cost is released now; the 60 ms fade finishes inside the next scheduling window.
+        removeVoice(victim);
+        fadeVoice(victim, now);
+        reportOverload({kind: 'stolen', voiceId: victim.voiceId ?? null, at: now, onset: victim.startedAt, freedOVE: freed,
+          forVoiceId: event.voiceId, policy: overloadPolicy});
+      }
+      if (usedBudget() + window + cost > budget) {
+        reportOverload({kind: 'skipped', voiceId: event.voiceId, at: now, onset: event.onset, neededOVE: round(usedBudget() + window + cost),
+          budget, windowRequiredOVE: round(required), policy: overloadPolicy});
+        continue;
+      }
+      window += cost;
+      for (const {key} of inserts) charged.add(key);
+      admitted.push(event);
+    }
+    return admitted;
   }
 
   // ---- B.05.2 XenSound instrument voices -------------------------------------------------
@@ -946,9 +1013,15 @@ export function createXenAudioEngine({
     getStatus: () => ({state: disposed ? 'disposed' : context?.state ?? 'none',
       clockRevision, activeVoices: voices.size, maxVoices, budget, budgetUsed: usedBudget(),
       budgetBreakdown: {voices: ove.voices, racks: ove.racks, mixer: ove.mixer}, load: loadStatus(), outputStage,
+      overload: {policy: overloadPolicy, skipped: overload.skipped, stolen: overload.stolen},
       outputStageLatencyMs: limiterLatency * 1000}),
     scheduleInstrumentVoices,
     scheduleVoiceWindow,
+    setOverloadPolicy,
+    getOverloadPolicy: () => overloadPolicy,
+    /** Every voice an overload policy skipped or stole since the last clear (up to 10 000 entries). */
+    getOverloadReport: () => overload.entries.map(entry => ({...entry})),
+    clearOverloadReport() { overload.skipped = 0; overload.stolen = 0; overload.entries.length = 0; },
     reserveAudioCost,
     startInstrumentVoice,
     prepareInstruments,

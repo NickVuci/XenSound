@@ -151,6 +151,9 @@ const held = audio.startInstrumentVoice(220, brass);   // release() plays the in
 - Cost is counted in OVE (one basic oscillator voice = 1); `budget` (default 512) is preflighted and
   rejects rather than steals, for scheduled and held voices alike (held voices report a budget
   error through `onError`). `getStatus()` reports `budget` and `budgetUsed`.
+- Over budget, the default `overloadPolicy: 'stop'` rejects the whole window. Opt-in
+  `'admit-and-report'` and `'steal-releases'` keep playing and report every skipped or stolen voice
+  (`onOverload`, `getOverloadReport()`, `getStatus().overload`); nothing is removed silently.
 - `projectCostTimeline(events, instruments, {lookahead, budget, mixer})` (synthesis.mjs) predicts,
   before Play, the OVE a run will hold: voices from their scheduling (onset − lookahead) to the end of
   their sound, effects sections once each under the engine's own keys, plus the mixer. It returns the
