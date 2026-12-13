@@ -1,6 +1,6 @@
 # XenSound status
 
-Last updated 2026-12-12 (0.2.0). This page is the current truth. The B.05 records in
+Last updated 2026-12-13 (`dev`, after the performance audit's Phases 0–4 XenSound work). This page is the current truth. The B.05 records in
 [history](history/README.md) describe how the engine was built.
 
 ## Ready to build on
@@ -18,6 +18,27 @@ Last updated 2026-12-12 (0.2.0). This page is the current truth. The B.05 record
 | Offline rendering (`renderOffline`) | Verified | `render-limiter.mjs` §7 |
 | Portable single-file pages (`file://`, worklets via data URL) | Verified | `lab.mjs`, `studio.mjs` portable runs |
 | CI | Unit tests on every push; all browser suites in Chromium, Firefox and WebKit | `.github/workflows/verify.yml` |
+| Cost accounting (OVE by owner: voices, effects sections, mixer; O(1); breakdown in errors) | Verified | `budget-racks.test.mjs`, `lifecycle.test.mjs` |
+| Cost prediction before Play (`projectCostTimeline`) | Verified: never below the engine at any scheduling window; Tidal Prism 1 651 events predicted 554.48 OVE, engine rejected at 554.48 | `render-cost-timeline.mjs`, `cost-timeline.test.mjs`; XenStudio `cost-forecast-browser.mjs` |
+| Effects sections (instance + shared, IR cache, release on cancel, silence bypass, synced delays on the tempo map) | Verified | `render-racks.mjs`, `render-chunked.mjs`, `budget-racks.test.mjs` |
+| Chunked offline rendering (`createOfflineRender().render({window})`) | Verified: equal to upfront within float summation order | `render-chunked.mjs` |
+| Live load meter (`getStatus().load`) and device calibration probe (`calibrateDevice`) | Working; probe accuracy not yet checked on the reference laptop | `budget-racks.test.mjs`, `render-calibrate.mjs` |
+| Overload policies (`'stop'` default; opt-in `'admit-and-report'`, `'steal-releases'`, every affected voice reported) | Verified: Tidal Prism 1 651 events plays to the end at 512 OVE under both | `budget-racks.test.mjs` |
+
+## Performance audit 2026-12-13: progress
+
+The audit is on branch `audit/performance-2026-12-13` (`docs/audit-2026-12-13/`). Its five top actions:
+
+| # | Action | Tasks | State |
+|---|---|---|---|
+| 1 | Chunk the WAV export | G-1.1 | XenSound done (`createOfflineRender` windows). XenStudio `renderSong` is on its branch `perf/chunked-export`, not merged; its equivalence test is flaky (dry case passed, then failed with 11 561 LSB on the same code) and needs fixing first. |
+| 2 | Instrument the budget | G-0.1, G-0.2, G-0.3, G-0.5 | XenSound done. XenStudio's warning before Play (G-0.3) is on a local branch and needs XenStudio's XenSound pin moved to `dev`; the calibration settings UI (G-0.5) is not started. |
+| 3 | Fix effects racks | G-2.1, G-4.1, G-4.2, G-2.4, G-1.2 | Done (plus G-4.5, a 2× rack drive charged 8 OVE). G-4.2 helps quiet and sparse material; loud reverbs reach their modelled tail first. |
+| 4 | Cull muted tracks, share the tempo table | G-2.2, G-2.3 | **Next.** G-2.2 is XenStudio only; G-2.3 needs XenSound (engine, worklet store) and XenStudio. |
+| 5 | Centralized polyphonic worklet, then decide on WASM SIMD | G-5.1, G-5.2 | Not started. |
+
+Also done: G-1.3, G-1.4, G-1.5, G-1.6 (correctness), G-3.1 (overload policies). Not started: G-0.4
+(benchmarks in CI), G-3.3 (profiles), G-4.3 (shared sends), G-4.4 (adaptive oversampling), G-6.x.
 
 ## Open
 
@@ -29,7 +50,12 @@ Last updated 2026-12-12 (0.2.0). This page is the current truth. The B.05 record
 - **Conversion losses** (reported by `toHybrid`, none in the factory presets): a third subtractive
   oscillator that is neither a sub-octave nor a detuned copy, FM operator bias, FM fixed-Hz index
   tracking during glides.
-- **Owner review** of D-037 to D-050.
+- **Reference-laptop checks.** `calibrateDevice` vs the bench `ceiling` (G-0.5 asks for ±25%), and a
+  rerun of `bench/fx-cost.mjs` to confirm the 2×/4× drive ratio (measured only on a Linux container).
+- **XenStudio pin.** XenStudio pins XenSound `38306bc` (`main`); none of the audit work reaches it
+  until the pin moves.
+- **Listening:** the rack drive at 2× oversampling (more aliasing than 4× above 16 kHz).
+- **Owner review** of D-037 to D-055.
 
 ## Using XenSound from an app
 
@@ -40,4 +66,9 @@ Last updated 2026-12-12 (0.2.0). This page is the current truth. The B.05 record
 3. Import only `index.mjs`, `instruments.mjs`, `synthesis.mjs`, `offline.mjs`, `analysis.mjs`.
 4. One engine per page: `createXenAudioEngine({onError})`, `prepare()` in a user gesture, one voice
    group per sound source (`live`, `preview`, `transport`, …) so each can stop its own sound.
-5. Exports and measurements: `renderOffline()`.
+5. Exports and measurements: `renderOffline()`; for songs, `createOfflineRender().render({window})`
+   (chunked scheduling, O(notes)).
+6. Before Play: `projectCostTimeline(events, null, {budget, mixer})` predicts the peak and where the
+   budget would be exceeded. Over budget, the engine stops by default; `overloadPolicy` opts in to
+   reported admission instead. `calibrateDevice()` (from a user gesture) measures the device's live
+   capacity and stores it.
