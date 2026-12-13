@@ -190,6 +190,7 @@
  ],
  "offline": [
   "createOfflineRender",
+  "eventsInWindow",
   "offlineAdapter",
   "renderOffline"
  ],

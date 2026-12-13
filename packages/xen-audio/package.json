@@ -7,7 +7,7 @@
     ".": "./index.mjs"
   },
   "scripts": {
-    "test": "node tests/voice-shell.mjs && node tests/voice-groups.mjs && node tests/frequency.mjs && node --test 'tests/*.test.mjs'",
+    "test": "node tests/voice-shell.mjs && node tests/voice-groups.mjs && node tests/frequency.mjs && node --test \"tests/*.test.mjs\"",
     "test:render": "node tests/render.mjs"
   }
 }
