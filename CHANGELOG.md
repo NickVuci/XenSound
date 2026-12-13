@@ -51,6 +51,14 @@ From the 2026-12-13 audio performance audit (`docs/audit-2026-12-13`, branch `au
   `insertSections`; `fx.mjs` exports `fxSections` and `FX_IDLE`. In Chrome, against the real engine
   scheduled like the transport, it is never below what the engine holds at any window, and on four
   fixtures it predicted every rejection's first crossing within 2.1% (0% on three of five).
+- **Silence bypass** (G-4.2). While an effects section has no voices, a small meter worklet
+  (`xs-silence`) watches its output and retires it once the output has stayed below −120 dBFS for
+  50 ms plus the section's memory (longest delay time and pre-delay, so the gaps between echoes never
+  count as silence). The section and its cost go before the modelled tail; the next voice rebuilds it
+  from the cached impulse. The tail timer remains the fallback. In Chrome: a quiet reverb section
+  retired 1.7 s before its tail timer with the output unchanged (9.5 × 10⁻⁷); a 0.9 s feedback delay
+  kept every echo (identical output). Loud reverbs usually reach the modelled tail (−60 dB) before
+  −120 dBFS, so for them this changes little: the gain is for quiet, sparse and short material.
 
 ## 0.2.0 — 2026-12-12: foundation hardening
 

@@ -12,7 +12,7 @@
 
 import {createHybridKernel} from './hybrid/kernel.mjs';
 
-export const WORKLET_PROCESSORS = Object.freeze(['xs-store', 'xs-hybrid-voice']);
+export const WORKLET_PROCESSORS = Object.freeze(['xs-store', 'xs-hybrid-voice', 'xs-silence']);
 
 // XenSound Studio hybrid voice (xs.hybrid@1). The kernel is the same function the PCM harness runs
 // (hybrid/render.mjs), embedded by source; tables arrive once per context through the store
@@ -82,6 +82,30 @@ class Store extends AudioWorkletProcessor {
   process() { return true; }
 }
 registerProcessor('xs-store', Store);
+
+// Silence meter (audit G-4.2): posts {silent} once its input has stayed below threshold (absolute
+// sample value) for the given seconds, then ends. An input with no active connections counts as silent.
+class Silence extends AudioWorkletProcessor {
+  constructor(options) {
+    super();
+    const o = options.processorOptions;
+    this.need = Math.ceil(o.seconds * sampleRate); this.limit = o.threshold; this.quiet = 0; this.done = false;
+    this.port.onmessage = () => { this.done = true; };
+  }
+  process(inputs) {
+    if (this.done) return false;
+    const channels = inputs[0] || [];
+    let loud = false;
+    for (const x of channels) { for (let i = 0; i < x.length; i++) if (!(Math.abs(x[i]) < this.limit)) { loud = true; break; } if (loud) break; }
+    if (loud) { this.quiet = 0; return true; }
+    this.quiet += channels.length ? channels[0].length : 128;
+    if (this.quiet < this.need) return true;
+    this.done = true;
+    this.port.postMessage({silent: currentTime});
+    return false;
+  }
+}
+registerProcessor('xs-silence', Silence);
 ` + HYBRID_WORKLET;
 
 /**

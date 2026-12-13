@@ -21,7 +21,14 @@
 // the shell's 60 ms fade (D-011), and so do cancelGroup / cancelRevision (pause, seek) for a rack
 // whose voices all came from the cancelled group or revision, so its cost does not linger (G-1.2).
 // Reverb impulses are cached per context and (size, damping, preDelay) and shared by racks (G-2.1).
+// Silence bypass (G-4.2): while a section has no voices, a meter on its output retires it as soon as
+// the output has stayed below −120 dBFS for 50 ms plus the section's memory (its longest delay time
+// and pre-delay, so the gap between echoes never counts as silence), instead of waiting for the
+// modelled tail. Removing a signal below −120 dBFS changes the output by at most 1e-6. The next voice
+// builds the section again (its impulse comes from the cache). The tail timer stays as a fallback where
+// AudioWorklet is unavailable.
 import {DELAY_BEATS} from './definition.mjs';
+import {workletsReady} from '../worklets.mjs';
 
 // Cost in OVE (one basic oscillator voice = 1), measured by bench/fx-cost.mjs: offline render time
 // per rack-second relative to an oscillator voice in the same session (results in bench/results/,
@@ -31,6 +38,11 @@ import {DELAY_BEATS} from './definition.mjs';
 export const FX_COST = Object.freeze({drive: 14, chorus: 5, delay: 5, reverbBase: 4, reverbPerSecond: 19, trim: 0});
 export const reverbCost = seconds => FX_COST.reverbBase + FX_COST.reverbPerSecond * seconds;
 export const FX_RELEASE = 0.06;
+/** Silence bypass (G-4.2): threshold (−120 dBFS) and the quiet time required beyond a section's memory. */
+export const FX_SILENCE = Object.freeze({threshold: 1e-6, seconds: 0.05});
+let silenceBypass = true;
+/** Tests only: compare renders with and without the silence bypass. */
+export function setSilenceBypass(enabled) { silenceBypass = !!enabled; }
 
 const stage = {
   drive: v => v['fx.drive'] > 0,
@@ -167,7 +179,7 @@ export function buildRack(context, v, destination, {bpm = 120, delayTime, tailDe
   const stereo = n => { n.channelCount = 2; n.channelCountMode = 'explicit'; n.channelInterpretation = 'speakers'; return n; };
   const input = stereo(make(context.createGain())), gate = make(context.createGain());
   input.gain.value = 1; gate.gain.value = 1;
-  let node = input, tail = 0;
+  let node = input, tail = 0, memory = 0;
   const dryWet = (mix, build) => {
     const out = stereo(make(context.createGain())), dry = make(context.createGain()), wet = make(context.createGain());
     out.gain.value = 1; dry.gain.value = 1 - mix; wet.gain.value = mix;
@@ -195,6 +207,7 @@ export function buildRack(context, v, destination, {bpm = 120, delayTime, tailDe
       merge.connect(wet);
       lfo.start(); sources.push(lfo);
       tail = Math.max(tail, 0.05);
+      memory = Math.max(memory, 0.025);
     });
     // In an instance section trim comes last of its stages, ahead of the shared section.
     const trimHere = use.has('trim') && parts === 'instance';
@@ -220,6 +233,7 @@ export function buildRack(context, v, destination, {bpm = 120, delayTime, tailDe
       }
       merge.connect(wet);
       tail = Math.max(tail, delayTail(v, Math.max(t, tailDelay ?? 0)));
+      memory = Math.max(memory, t, tailDelay ?? 0);
     });
     if (on('reverb')) dryWet(v['fx.reverb.mix'], (from, wet) => {
       const conv = make(context.createConvolver());
@@ -227,10 +241,11 @@ export function buildRack(context, v, destination, {bpm = 120, delayTime, tailDe
       conv.buffer = impulseBuffer(context, v['fx.reverb.size'], v['fx.reverb.damping'], v['fx.reverb.preDelay']);
       from.connect(conv); conv.connect(wet);
       tail = Math.max(tail, v['fx.reverb.size'] + v['fx.reverb.preDelay']);
+      memory = Math.max(memory, v['fx.reverb.preDelay']);
     });
     if (parts === 'all') trimNode();
     node.connect(gate); gate.connect(destination);
-    return {input, nodes, sources, gate, tail, delayParams};
+    return {input, nodes, sources, gate, tail, memory, delayParams};
   } catch (error) {
     for (const s of sources) { try { s.stop(); } catch {} }
     for (const n of nodes) { try { n.disconnect(); } catch {} }
@@ -337,7 +352,7 @@ export function insertFx({context, resources, values, instanceId, destination, t
         const options = spec.parts === 'shared' && plan
           ? {delayTime: delayAt(plan.points, context.currentTime), tailDelay: Math.max(...plan.points.map(p => p[1]))}
           : {bpm: tempoAt(timing)};
-        section = openSection(r, spec.key, context, values, target, spec.cost, reserve, {...options, parts: spec.parts});
+        section = openSection(r, spec.key, context, resources, values, target, spec.cost, reserve, {...options, parts: spec.parts});
         section.next = opened[0] ?? null;
       }
       opened.unshift(section);
@@ -352,12 +367,28 @@ export function insertFx({context, resources, values, instanceId, destination, t
   return {node: opened[0].input, release() { if (!out) { out = true; for (const section of opened) section.voiceOut(); } }};
 }
 
-function openSection(r, key, context, values, destination, cost, reserve, options) {
+function openSection(r, key, context, resources, values, destination, cost, reserve, options) {
   const release = reserve ? reserve(cost, 'racks') : () => {};
   let built;
   try { built = buildRack(context, values, destination, options); }
   catch (error) { release(); throw error; }
-  let retired = false, idle = null;
+  let retired = false, idle = null, meter = null;
+  const disarm = () => {
+    if (!meter) return;
+    try { meter.port.postMessage('stop'); meter.port.onmessage = null; built.gate.disconnect(meter); } catch {}
+    meter = null;
+  };
+  // While idle: retire as soon as the output is silent (G-4.2).
+  const arm = () => {
+    if (!silenceBypass || typeof globalThis.AudioWorkletNode !== 'function' || !workletsReady(resources)) return;
+    try {
+      meter = new AudioWorkletNode(resources.raw, 'xs-silence', {numberOfInputs: 1, numberOfOutputs: 0, channelCount: 2,
+        channelCountMode: 'explicit', processorOptions: {threshold: FX_SILENCE.threshold, seconds: FX_SILENCE.seconds + section.memory}});
+      const own = meter;
+      meter.port.onmessage = () => { if (meter === own) { meter = null; if (section.voices === 0) section.retire(false); } };
+      built.gate.connect(meter);
+    } catch (error) { meter = null; resources.reportError?.(error); }
+  };
   // The groups and revisions whose voices used the section since it last went idle (a section waiting
   // for its tail keeps the set of the voices that made the tail).
   const owners = new Map();
@@ -375,6 +406,7 @@ function openSection(r, key, context, values, destination, cost, reserve, option
     retire(fade) {
       if (retired) return;
       retired = true;
+      disarm();
       if (r.racks.get(key) === section) r.racks.delete(key);
       release();
       const destroy = () => {
@@ -388,7 +420,7 @@ function openSection(r, key, context, values, destination, cost, reserve, option
       built.gate.gain.linearRampToValueAtTime(0, now + FX_RELEASE);
       audioTimer(context, destination, now + FX_RELEASE + 0.02, destroy);
     },
-    voiceIn() { this.voices++; if (idle) { idle(); idle = null; } },
+    voiceIn() { this.voices++; if (idle) { idle(); idle = null; } disarm(); },
     // Synced delay along the tempo map: the same piecewise-linear curve from now on, whenever the
     // section was built. A later voice extends it past what is scheduled; a new project-to-audio
     // mapping (a seek that reuses the section) restarts it from now.
@@ -411,6 +443,7 @@ function openSection(r, key, context, values, destination, cost, reserve, option
         longest = Math.max(longest, d);
       }
       this.tail = Math.max(this.tail, delayTail(values, longest));
+      this.memory = Math.max(this.memory, longest);
     },
     voiceOut() {
       if (--this.voices > 0 || retired) return;
@@ -418,6 +451,7 @@ function openSection(r, key, context, values, destination, cost, reserve, option
       let cancelled = false;
       idle = () => { cancelled = true; };
       audioTimer(context, destination, at, () => { if (!cancelled && this.voices === 0) this.retire(false); });
+      arm();
     }};
   r.racks.set(key, section);
   return section;

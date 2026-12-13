@@ -69,6 +69,41 @@ async function run(engine) {
         const d = Math.max(maxDiff(whole[0], split[0]), maxDiff(whole[1], split[1]));
         check('instance + shared sections = the single-chain rack (<= 1e-6)', d <= 1e-6 && peak(whole[0]) > 1e-3, {maxDiff: d, peak: peak(whole[0])});
       }
+      {
+        // Silence bypass (G-4.2): an idle section whose output stays below −120 dBFS is retired before
+        // its modelled tail, and the output is unchanged within 1e-6. A delay's gaps between echoes
+        // are not taken for silence.
+        const {setSilenceBypass} = await import(base + 'xensound/hybrid/fx.mjs');
+        async function idle(values, dynamic, probe) {
+          const out = {};
+          for (const bypass of [true, false]) {
+            setSilenceBypass(bypass);
+            const r = await createOfflineRender({seconds: 5, channels: 2, engineOptions: {outputLimiter: false}});
+            const i = instantiate({definition: {id: 'xs.hybrid', version: 1}, values: {...dry, ...values}}, {instanceId: 'q'});
+            await r.engine.prepareInstruments([i]);
+            r.engine.scheduleInstrumentVoices([{voiceId: 'q', onsetAudioSeconds: 0.1, releaseAudioSeconds: 0.3, frequencyHz: 220, dynamic, instrument: i}], {groupId: 'g'});
+            // Suspend every 0.1 s, as chunked export and live playback give the main thread turns: the
+            // meter's message is handled on the main thread.
+            let racks = null;
+            for (let t = 0.1; t <= probe + 1e-9; t += 0.1) {
+              const last = t + 0.1 > probe + 1e-9;
+              r.context.suspend(Math.round(t * 10) / 10).then(() => { if (last) racks = r.engine.getStatus().budgetBreakdown.racks; r.context.resume(); });
+            }
+            out[bypass] = {...await r.render(), racks};
+          }
+          setSilenceBypass(true);
+          const d = Math.max(maxDiff(out.true.channels[0], out.false.channels[0]), maxDiff(out.true.channels[1], out.false.channels[1]));
+          return {maxDiff: d, racksWith: out.true.racks, racksWithout: out.false.racks, peak: peak(out.false.channels[0])};
+        }
+        // Reverb 2 s fed a very quiet note: silent (< 1e-6) well before its tail timer (voice end 0.56 s + 2.02 + 0.05).
+        const quiet = await idle({'fx.reverb.mix': 0.35, 'fx.reverb.size': 2}, 2e-6, 2.3);
+        check('silence bypass: a quiet idle reverb section retires before its tail, output unchanged (<= 1e-6)',
+          quiet.racksWith === 0 && quiet.racksWithout > 0 && quiet.maxDiff <= 1e-6, quiet);
+        // Delay 0.9 s with feedback: echoes after silent gaps still sound (identical output).
+        const echo = await idle({'fx.delay.mix': 0.5, 'fx.delay.sync': 'off', 'fx.delay.time': 0.9, 'fx.delay.feedback': 0.5}, 0.05, 1.6);
+        check('silence bypass: gaps between delay echoes are not silence (output unchanged, section kept)',
+          echo.maxDiff <= 1e-6 && echo.racksWith > 0 && echo.peak > 1e-3, echo);
+      }
       return results;
     }, base);
   } finally { await browser.close(); }
