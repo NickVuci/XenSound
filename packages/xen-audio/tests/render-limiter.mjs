@@ -56,7 +56,9 @@ async function run(engine) {
         check('latency reported: 145 frames at 48 kHz', Math.abs(r.status.outputStageLatencyMs - 145 / 48) < 1e-9, r.status.outputStageLatencyMs);
       }
       // 2. Transparent below the threshold: equal to the protector-only chain after the delay.
-      const presets = [S.getPreset('xs.strings'), S.getPreset('xs.reed'), X.HYBRID_PRESETS.find(p => p.presetId === 'xss.velvet-choir')];
+      // Effect-free patches: WebKit's ConvolverNode runs later reverb stages on background threads, so a
+      // reverb tail can differ slightly between two renders whatever the output stage does.
+      const presets = [S.getPreset('xs.strings'), S.getPreset('xs.reed'), ...['xss.bass-reese', 'xss.paper-tines'].map(id => X.HYBRID_PRESETS.find(p => p.presetId === id))];
       for (const preset of presets) {
         const inst = S.instantiate(preset, {instanceId: 'i'});
         const play = async a => { await a.prepareInstruments([inst]); a.scheduleInstrumentVoices([{voiceId: 'n', frequencyHz: 220, onsetAudioSeconds: 0.1, releaseAudioSeconds: 1.1, dynamic: 0.14, instrument: inst}], {groupId: 'g'}); };

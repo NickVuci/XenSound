@@ -300,7 +300,7 @@ export function createMixer(engine, description, {compensate = false} = {}) {
 
   function retire(old, fade) {
     // A finished context (completed offline render) never fires the timer below: destroy now.
-    if (!fade || context.state !== 'running' || (context.raw ?? context).state === 'closed') { destroy(old); return; }
+    if (!fade || context.state !== 'running' || context.finished || (context.raw ?? context).state === 'closed') { destroy(old); return; }
     const now = context.currentTime;
     for (const gate of old.gates) {
       gate.gain.cancelScheduledValues(now);
@@ -310,10 +310,10 @@ export function createMixer(engine, description, {compensate = false} = {}) {
     const timer = context.createConstantSource(), silent = context.createGain();
     silent.gain.value = 0;
     timer.connect(silent); silent.connect(mixInput);
-    timer.onended = () => {
-      destroy(old);
-      timer.disconnect(); silent.disconnect();
-    };
+    let done = false, unhook = () => {};
+    const finish = () => { if (done) return; done = true; unhook(); destroy(old); timer.disconnect(); silent.disconnect(); };
+    timer.onended = finish;
+    if (context.whenFinished) unhook = context.whenFinished(finish);
     timer.start(now); timer.stop(now + RELEASE + 0.05);
   }
 
