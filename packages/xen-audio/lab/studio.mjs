@@ -348,7 +348,7 @@ function theoryFor(inst, f0) {
 export async function measure() {
   const inst = currentInstrument(), f0 = numberField('ref', 15, 8000, 'The reference');
   const ctx = new OfflineAudioContext(1, Math.ceil(SR * 1.6), SR);
-  const offline = createXenAudioEngine({createContext: () => offlineAdapter(ctx), onError: fail, maxVoices: 64, budget: 4096});
+  const offline = createXenAudioEngine({createContext: () => offlineAdapter(ctx), onError: fail, maxVoices: 64, budget: 4096, outputLimiter: false});
   await offline.prepare();
   await offline.prepareInstruments([inst]);
   offline.scheduleInstrumentVoices([{voiceId: 'm', frequencyHz: f0, onsetAudioSeconds: 0.01, releaseAudioSeconds: 1.4, instrument: inst, dynamic: 0.14}], {groupId: 'm'});

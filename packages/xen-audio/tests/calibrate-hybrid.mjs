@@ -36,7 +36,7 @@ async function measure(engine, mode) {
       const SR = 48000;
       async function render(instrument, notes, seconds) {
         const ctx = new OfflineAudioContext(2, Math.ceil(SR * seconds), SR), errors = [];
-        const engine = createXenAudioEngine({createContext: () => offlineAdapter(ctx), onError: e => errors.push(String(e)), maxVoices: 64, budget: 1e6});
+        const engine = createXenAudioEngine({createContext: () => offlineAdapter(ctx), onError: e => errors.push(String(e)), maxVoices: 64, budget: 1e6, outputLimiter: false});
         await engine.prepare();
         await engine.prepareInstruments([instrument]);
         engine.scheduleInstrumentVoices(notes.map((n, i) => ({voiceId: 'c' + i, instrument, ...n})), {groupId: 'cal'});

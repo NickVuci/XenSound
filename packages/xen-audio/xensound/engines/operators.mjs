@@ -13,7 +13,7 @@
 import {ALGORITHMS, operatorTable, checkNyquist} from '../definitions.mjs';
 import {taperPlan, scheduleTrajectory, applyPlan, trajectoryEnd, taperGain, nominalAt} from '../trajectory.mjs';
 import {envelopeStage, discard, RETUNE_TIME_CONSTANT} from './common.mjs';
-import {loadWorklets, requireWorklets} from '../worklets.mjs';
+import {loadWorklets, requireWorklets, watchWorkletNode} from '../worklets.mjs';
 
 // Upper bounds of every measurement in Chromium, Firefox and WebKit (D-034; bench/xensound-cost.mjs):
 // FM 2.4–4.9 OVE for 2–4 operators (native nodes); PM up to 7.8 / 10.5 / 13.3 OVE for 2 / 3 / 4
@@ -120,6 +120,7 @@ function buildPm(v) {
       processorOptions: {operators: used.map(o => ({ratio: o.ratio, offsetHz: o.offsetHz, index: o.index, level: o.level, bias: o.bias,
         feedback: o.feedback, carrier: o.carrier, decay: o.decay})), matrix, order, startFrame: Math.round(at * sr),
       taperStart: values['nyquist.start'], taperEnd: values['nyquist.end']}});
+    watchWorkletNode(node, resources, 'PM voice');
     nodes.push(node);
     const frequency = node.parameters.get('frequency');
     scheduleTrajectory(frequency, hz, points, at, 1);

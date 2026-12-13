@@ -8,7 +8,7 @@ import {selectZone} from '../definitions.mjs';
 import {getSampleAsset} from '../assets.mjs';
 import {scheduleTrajectory} from '../trajectory.mjs';
 import {envelopeStage, discard, RETUNE_TIME_CONSTANT} from './common.mjs';
-import {loadWorklets, requireWorklets, storeBuffer} from '../worklets.mjs';
+import {loadWorklets, requireWorklets, storeBuffer, watchWorkletNode} from '../worklets.mjs';
 
 // Upper bounds of the B.05.5 Chromium measurements (bench/xensound-cost.mjs): native 0.72, worklet 3.95 OVE.
 // Upper bounds of every measurement in Chromium, Firefox and WebKit (D-034): native ≤ 3.87, worklet ≤ 7.17 OVE.
@@ -50,6 +50,7 @@ function build(v) {
         processorOptions: {bufferId: asset.manifest.assetId + ':' + asset.manifest.sha256, referenceHz: zone.referenceHz,
           bufferRate: asset.manifest.sampleRate, loop: !!zone.loop, loopStart: zone.loop?.start ?? 0, loopEnd: zone.loop?.end ?? 0,
           offsetFrames: 0, startFrame: Math.round(at * context.sampleRate)}});
+      watchWorkletNode(node, resources, 'sample voice');
       nodes.push(node);
       const frequency = node.parameters.get('frequency');
       scheduleTrajectory(frequency, hz, points, at, 1);

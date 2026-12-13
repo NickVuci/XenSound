@@ -9,7 +9,8 @@ import {waveTable} from './sound/waves.mjs';
 import {buildSubtractiveVoice, noiseSamples} from './engines/subtractive.mjs';
 import {findEngine, getExpressionHandler} from './sound/registry.mjs';
 import {MIN_FREQUENCY, MAX_FREQUENCY, isAudibleFrequency} from "../xen-math/frequency.mjs";
-export {MIN_FREQUENCY, MAX_FREQUENCY, isAudibleFrequency};
+import {checkLimiterOptions, loadLimiter, createLimiterNode, limiterLatencyFrames, LIMITER_DEFAULTS} from './limiter.mjs';
+export {MIN_FREQUENCY, MAX_FREQUENCY, isAudibleFrequency, LIMITER_DEFAULTS};
 
 const RELEASE = 0.06,
   STOP_MARGIN = 0.01;
@@ -59,8 +60,11 @@ export function createXenAudioEngine({
   createContext = () =>
     new (globalThis.AudioContext || globalThis.webkitAudioContext)({latencyHint: 'interactive'}),
   onError = () => {},
-  maxVoices = 512, resumeTimeoutMs = 5000, budget = 512
+  maxVoices = 512, resumeTimeoutMs = 5000, budget = 512,
+  // Output limiter ahead of the protector (limiter.mjs): true (defaults), false (protector only), or options.
+  outputLimiter = true
 } = {}) {
+  const limiterOptions = checkLimiterOptions(outputLimiter);
   if (!Number.isFinite(budget) || budget < 1 || budget > 1e6)
     throw new RangeError('budget must be a number in [1, 1000000] OVE.');
   if (!Number.isFinite(resumeTimeoutMs) || resumeTimeoutMs <= 0)
@@ -71,6 +75,9 @@ export function createXenAudioEngine({
     output,
     revision = 0,
     clockRevision = 0, protector, master, masterVolume = 1, stateListener, disposed = false, disposal;
+  // Limiter state for the current context: null (not tried), a Promise (installing), or the result.
+  let limiter = null, limiterInstall = null, outputStage = 'protector', limiterLatency = 0;
+  const latency = value => Number.isFinite(value) && value >= 0 ? value : 0;
   let resumePromise = null;
   let additionalOutputDelayMs = 0;
   let headroomGain = 1;
@@ -119,8 +126,11 @@ export function createXenAudioEngine({
   function detachContext() {
     if (stateListener) context?.removeEventListener?.('statechange', stateListener);
     stateListener = null;
-    for (const n of [output, protector, master]) { try { n?.disconnect?.(); } catch {} }
-    output = protector = master = null;
+    for (const n of [output, limiter, protector, master]) { try { n?.disconnect?.(); } catch {} }
+    output = protector = master = limiter = null;
+    limiterInstall = null;
+    outputStage = 'protector';
+    limiterLatency = 0;
   }
   function dispose() {
     if (disposal) return disposal;
@@ -192,7 +202,37 @@ export function createXenAudioEngine({
     }
     if (disposed || target !== context) throw Error('Audio context changed during preparation.');
     if (target.state !== 'running') throw Error('Audio context is not running. Check sound permission and press Play again.');
+    await installLimiter(target);
+    if (disposed || target !== context) throw Error('Audio context changed during preparation.');
     return target;
+  }
+
+  // Insert the limiter between the mix input and the protector, once per context. Never throws: if
+  // AudioWorklet is unavailable the chain stays protector-only (outputStage 'protector').
+  function installLimiter(target) {
+    if (!limiterOptions) return Promise.resolve();
+    if (!limiterInstall) {
+      limiterInstall = (async () => {
+        const raw = target.raw ?? target;
+        const ok = await loadLimiter(raw);
+        if (!ok || disposed || target !== context || !output || !protector) return;
+        const node = createLimiterNode(raw, limiterOptions, 0.25);
+        if (!node) return;
+        try {
+          output.disconnect(protector);
+          output.connect(node);
+          node.connect(protector);
+          limiter = node;
+          outputStage = 'limiter';
+          limiterLatency = limiterLatencyFrames(limiterOptions, target.sampleRate) / target.sampleRate;
+        } catch (error) {
+          try { node.disconnect(); } catch {}
+          try { output.connect(protector); } catch {}
+          onError(error);
+        }
+      })();
+    }
+    return limiterInstall;
   }
 
   function createVoiceHz(frequency, wave, at, volume, attack, duration,
@@ -511,6 +551,8 @@ export function createXenAudioEngine({
       r = {
         // The context that real node constructors (AudioWorkletNode, AudioBufferSourceNode options) need.
         raw: ctx.raw ?? ctx,
+        /** Engines report asynchronous voice failures (worklet processor errors) through onError. */
+        reportError(error) { try { onError(error); } catch {} },
         /** Run fn on Stop and on context invalidation (engine-level shared graphs such as effect racks). */
         onStop(fn) { stopListeners.add(fn); return () => stopListeners.delete(fn); },
         /** Per-context cache for engine resources (worklet modules, decoded buffers, tables). */
@@ -819,7 +861,8 @@ export function createXenAudioEngine({
     stopAll: stop,
     dispose,
     getStatus: () => ({state: disposed ? 'disposed' : context?.state ?? 'none',
-      clockRevision, activeVoices: voices.size, maxVoices, budget, budgetUsed: usedBudget()}),
+      clockRevision, activeVoices: voices.size, maxVoices, budget, budgetUsed: usedBudget(), outputStage,
+      outputStageLatencyMs: limiterLatency * 1000}),
     scheduleInstrumentVoices,
     scheduleVoiceWindow,
     reserveAudioCost,
@@ -854,7 +897,7 @@ export function createXenAudioEngine({
     getAdditionalOutputDelayMs: () => additionalOutputDelayMs,
     audibleTime: () => {
       const t = audibleContextTime(context, globalThis.performance?.now?.() ?? NaN);
-      return t === null ? null : Math.max(0, t - additionalOutputDelayMs / 1000);
+      return t === null ? null : Math.max(0, t - limiterLatency - additionalOutputDelayMs / 1000);
     },
     startVoiceHz,
     scheduleFrequencyVoices,
@@ -866,7 +909,7 @@ export function createXenAudioEngine({
     /** The audio device's buffering, in ms (null before audio starts). */
     outputLatency: () =>
       context && context.state !== 'closed'
-        ? ((context.baseLatency ?? 0) + (context.outputLatency ?? 0)) * 1000
+        ? (latency(context.baseLatency) + latency(context.outputLatency) + limiterLatency) * 1000
         : null
   };
 }

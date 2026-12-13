@@ -152,7 +152,7 @@ export async function measure() {
   const ref = reference(), d = duration(), chord = parseChord($('chord').value), {instrument: inst} = currentInstrument();
   const tail = tailSecondsFor(getDefinition(inst.definition.id, inst.definition.version), inst.values);
   const ctx = new OfflineAudioContext(1, Math.ceil(SR * (d + tail + 0.2)), SR);
-  const offline = createXenAudioEngine({createContext: () => offlineAdapter(ctx), onError: fail, maxVoices: 64});
+  const offline = createXenAudioEngine({createContext: () => offlineAdapter(ctx), onError: fail, maxVoices: 64, outputLimiter: false});
   await offline.prepare();
   offline.scheduleInstrumentVoices(chord.map((p, i) => ({voiceId: 'm' + i, onsetAudioSeconds: 0.01, releaseAudioSeconds: 0.01 + d,
     instrument: inst, dynamic: dynamic(), frequencyHz: ref * p.ratio})), {groupId: 'measure'});

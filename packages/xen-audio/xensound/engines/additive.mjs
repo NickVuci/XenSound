@@ -8,11 +8,11 @@
 import {checkNyquist} from '../definitions.mjs';
 import {taperPlan, taperGain, scheduleTrajectory, applyPlan, lowestNominal, trajectoryEnd} from '../trajectory.mjs';
 import {envelopeStage, discard, phaseWave, RETUNE_TIME_CONSTANT} from './common.mjs';
-import {loadWorklets, requireWorklets} from '../worklets.mjs';
+import {loadWorklets, requireWorklets, watchWorkletNode} from '../worklets.mjs';
 
 /**
  * Cost model in OVE (one basic oscillator voice = 1), D-034: upper bounds of every measurement in
- * Chromium, Firefox and WebKit (bench/xensound-cost.mjs; CI JSON docs/xensound/b05-xensound-cost-ci-*.json).
+ * Chromium, Firefox and WebKit (bench/xensound-cost.mjs; CI JSON docs/history/b05-xensound-cost-ci-*.json).
  * - worklet: base + linear + quadratic term, because Firefox's cost grows faster than linearly
  *   (128 partials: 161.9 OVE measured, 165.6 modelled; Chromium 36.4, WebKit 34.7).
  * - native: up to NATIVE_FIREFOX_PARTIAL_LIMIT partials, 4 OVE per partial bounds Firefox (16 partials:
@@ -95,6 +95,7 @@ function buildWorklet(v) {
     const node = new AudioWorkletNode(resources.raw, 'xs-additive-bank', {numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1],
       processorOptions: {ratios: list.map(p => p.ratio), amps: list.map(p => p.amplitude), phases: list.map(p => p.phase),
         decays: list.map(p => p.decay), startFrame: Math.round(at * sr), taperStart: values['nyquist.start'], taperEnd: values['nyquist.end']}});
+    watchWorkletNode(node, resources, 'additive voice');
     nodes.push(node);
     const frequency = node.parameters.get('frequency');
     scheduleTrajectory(frequency, hz, points, at, 1);

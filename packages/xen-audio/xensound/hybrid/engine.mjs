@@ -9,7 +9,7 @@
 //          project beat clock) reaches the kernel, so a seek restores envelopes, LFO and sample-and-hold
 //          positions instead of replaying the attack (D-037).
 // Effects are per instrument instance (hybrid/fx.mjs), not per voice.
-import {loadWorklets, requireWorklets, storeValue} from '../worklets.mjs';
+import {loadWorklets, requireWorklets, storeValue, watchWorkletNode} from '../worklets.mjs';
 import {scheduleTrajectory} from '../trajectory.mjs';
 import {hybridCost, hybridTables, hybridTableIds, hybridTail, voiceConfig} from './definition.mjs';
 import {insertFx, pendingFxCost} from './fx.mjs';
@@ -56,6 +56,7 @@ function buildHybrid(v) {
   try {
     const node = new AudioWorkletNode(resources.raw, 'xs-hybrid-voice', {numberOfInputs: 1, numberOfOutputs: 1,
       outputChannelCount: [cfg.stereo ? 2 : 1], processorOptions: {cfg, tables: ids}});
+    watchWorkletNode(node, resources, 'hybrid voice');
     nodes.push(node);
     const frequency = node.parameters.get('frequency'), gate = node.parameters.get('gate');
     scheduleTrajectory(frequency, hz, points, at, 1);

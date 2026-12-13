@@ -316,6 +316,17 @@ export function loadWorklets(resources) {
   });
 }
 
+/**
+ * Report a worklet voice's failure through the engine's onError instead of letting it play silence:
+ * an exception in the processor (processorerror) or an error the processor posts ({error}).
+ */
+export function watchWorkletNode(node, resources, label) {
+  const report = message => resources.reportError?.(new Error('XenSound ' + label + ' failed: ' + message));
+  node.onprocessorerror = event => report(event?.message || 'the audio processor stopped with an error');
+  node.port.onmessage = e => { if (e.data && e.data.error) report(String(e.data.error)); };
+  return node;
+}
+
 /** Post sample data to the worklet store once per context; resolves when stored. */
 export function storeBuffer(resources, id, data) {
   return storeValue(resources, id, Float32Array.from(data));
