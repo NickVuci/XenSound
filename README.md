@@ -2,8 +2,9 @@
 
 XenSound is the sound engine for every Nick Vuci xenharmonic app, starting with
 [XenStudio](https://github.com/NickVuci/XenStudio). It owns the Web Audio voice lifecycle, instrument
-definitions, the synthesis engines (hybrid, additive, subtractive, FM, PM, sample), modulation,
-effects, mixing, the output stage and offline rendering. Pitch is always physical frequency in Hz on
+definitions, one synthesis engine (hybrid: wavetable, additive, PM and sample sources, filter,
+modulation matrix and effects) plus a plain oscillator for reference tones, the factory bank,
+modulation, mixing, the output stage and offline rendering. Pitch is always physical frequency in Hz on
 the audio clock, so any tuning works. Frequency limits and exact spectral maths come from
 [XenCore](https://github.com/NickVuci/XenCore). Status: [docs/STATUS.md](docs/STATUS.md).
 
@@ -16,7 +17,7 @@ An app imports XenSound through these five files and nothing else. Their exports
 |---|---|---|
 | `packages/xen-audio/index.mjs` | `@nickvuci/xensound/engine` (also the top level of `.`) | `createXenAudioEngine`: voices, groups, scheduling, Stop, clock, output stage |
 | `packages/xen-audio/instruments.mjs` | `./instruments` | definitions, presets, `instantiate`, validation |
-| `packages/xen-audio/synthesis.mjs` | `./synthesis` | the synthesis engines, factory bank, spectra, modulation, mixer |
+| `packages/xen-audio/synthesis.mjs` | `./synthesis` | the hybrid engine, its 114-patch factory bank, conversion of retired instruments, spectra, modulation, mixer |
 | `packages/xen-audio/offline.mjs` | `./offline` | `renderOffline` for exports and measurements |
 | `packages/xen-audio/analysis.mjs` | `./analysis` | spectrum, frequency, loudness and true-peak measurement |
 
@@ -26,7 +27,7 @@ Browser apps that load modules without a bundler stage `packages/xen-audio` (wit
 ```js
 import {createXenAudioEngine} from './packages/xen-audio/index.mjs';
 import {instantiate} from './packages/xen-audio/instruments.mjs';
-import {HYBRID_PRESETS} from './packages/xen-audio/synthesis.mjs';
+import {HYBRID_PRESETS} from './packages/xen-audio/synthesis.mjs';   // importing registers the hybrid engine
 
 const audio = createXenAudioEngine({onError: console.error});
 await audio.prepare();                       // in a user gesture handler

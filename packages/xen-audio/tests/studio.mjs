@@ -37,17 +37,15 @@ async function check(engine, mode) {
 
     ok('sources S1–S7 and eleven presets listed', await page.locator('#source option').count() === 7 + 11);
     ok('brand link', await page.locator('a.home').evaluate(a => a.href === 'https://nickvuci.com/' && a.target === '_blank' && a.rel === 'noopener'));
-    await select('engine', 'additive'); await select('source', 'harmonic'); await fill('count', '8'); await select('runtime', 'native');
+    await select('engine', 'additive'); await select('source', 'harmonic'); await fill('count', '8');
     ok('harmonic spectrum: eight partial rows', await page.locator('#partials tbody tr').count() === 8);
 
-    // Additive, native and worklet: measured partials against theory (exit criteria 0.1 c, 0.25 dB).
-    for (const runtime of ['native', 'worklet']) {
-      await select('runtime', runtime);
+    // Additive (hybrid engine): measured partials against theory (exit criteria 0.1 c, 0.25 dB).
+    {
       const m = await page.evaluate(() => xensoundStudio.measure());
-      ok('additive ' + runtime + ': measured partial frequencies <= 0.1 c', m.freqErrorCents <= 0.1, m.freqErrorCents);
-      ok('additive ' + runtime + ': measured partial amplitudes <= 0.25 dB', m.ampErrorDb <= 0.25, m.ampErrorDb);
+      ok('additive: measured partial frequencies <= 0.1 c', m.freqErrorCents <= 0.1, m.freqErrorCents);
+      ok('additive: measured partial amplitudes <= 0.25 dB', m.ampErrorDb <= 0.25, m.ampErrorDb);
     }
-    await select('runtime', 'native');
 
     // S4 mapping and the frozen derivation (D-010).
     await select('source', 'mapped'); await fill('tuning', '10edo');
@@ -84,10 +82,10 @@ async function check(engine, mode) {
     const pm = await page.evaluate(() => xensoundStudio.measure());
     ok('PM worklet: sidebands at Bessel theory (<= 0.1 c, <= 0.5 dB)', pm.freqErrorCents <= 0.1 && pm.ampErrorDb <= 0.5, pm);
     ok('PM: curve from measured partials', (await page.evaluate(() => xensoundStudio.curve()?.rows.length ?? 0)) > 0);
-    for (const runtime of ['native', 'worklet']) {
-      await select('engine', 'sample'); await select('runtime', runtime);
+    {
+      await select('engine', 'sample');
       const sm = await page.evaluate(() => xensoundStudio.measure());
-      ok('sample ' + runtime + ': fundamental at the nominal pitch (<= 0.5 c)', sm.freqErrorCents <= 0.5 && sm.peak > 0.01, sm);
+      ok('sample: fundamental at the nominal pitch (<= 0.5 c)', sm.freqErrorCents <= 0.5 && sm.peak > 0.01, sm);
     }
 
     // Real-time waits report the engine state and page errors when they time out.
@@ -99,7 +97,7 @@ async function check(engine, mode) {
       }
     };
     // Real-time audition: interval, Stop, mixer routing.
-    await select('engine', 'additive'); await select('runtime', 'native'); await select('source', 'harmonic');
+    await select('engine', 'additive'); await select('source', 'harmonic');
     await page.click('#play');
     await waitVoices(2, 'the interval did not start');
     ok('interval sounds two voices', true);

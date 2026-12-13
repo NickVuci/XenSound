@@ -115,64 +115,50 @@ unified browser suite; Linux CI provisions a virtual PulseAudio output device.
 
 The audible clock conservatively selects the earlier of a valid output-timestamp projection and the processing clock minus reported base/output buffering. No latency is deducted twice. Timestamp age outside -100 to +250 ms falls back to reported buffering. `setAdditionalOutputDelayMs(0..1000)` adjusts only `audibleTime()`, not `currentTime()` or scheduled sound. Default zero; consumers should change calibration only while stopped/paused. Real device delay may differ from browser estimates.
 
-## B.05.2 XenSound instruments (additive)
+## Instruments
 
 Instrument voices go through the same voice shell as the Hz API: groups, revisions, Stop,
-interruption, capacity and the output protector behave the same way. Pitch stays in Hz
-and is never rounded to a scale; timbre comes from an instrument instance.
+interruption, capacity and the output stage behave the same way. Pitch stays in Hz and is never
+rounded to a scale; timbre comes from an instrument instance.
 
 ```js
-import {instantiate, getPreset} from './packages/xen-audio/sound/index.mjs';
-const brass = instantiate(getPreset('xs.brass'), {instanceId: 'brass-1'});
+import {instantiate} from './packages/xen-audio/instruments.mjs';
+import {bankEntry} from './packages/xen-audio/synthesis.mjs';   // importing registers the hybrid engine
+const brass = instantiate(bankEntry('xs.brass').preset, {instanceId: 'brass-1'});
 await audio.prepareInstruments([brass]);
 audio.scheduleInstrumentVoices([{voiceId: 'a', instrument: brass, dynamic: .14,
   onsetAudioSeconds: t, releaseAudioSeconds: t + 1, frequencyHz: 317.25}], {groupId: 'transport'});
 const held = audio.startInstrumentVoice(220, brass);   // release() plays the instrument's release tail
 ```
 
-- `sound/` holds pure modules (parameter specs, envelopes, wave tables, definitions,
-  instances, presets) that run in Node and browsers without Web Audio.
-- `scheduleInstrumentVoices(events, {groupId, revision})`: the `scheduleFrequencyVoices`
-  event contract plus `instrument`, `dynamic` in [0, 1], optional `expression.overrides`
-  and `seed`. The batch is validated (parameters, curves, capacity and cost) before any
-  node is created. Voices above the Nyquist limit return a silent token.
+- **One synthesis engine (D-049).** `xs.hybrid@1`: two sources (wavetable, additive up to 256
+  partials, four-operator PM with feedback, fixed Hz offsets and exponential decays, or sample),
+  sub oscillator, noise, a state-variable filter (low-pass, band-pass, high-pass, notch),
+  saturation, a modulation matrix and per-instrument effects. `xs.basic-oscillator@1` (the
+  "Reference sine") is the plain tone path, sample-identical to the Hz API per voice, at 1 OVE.
+- **Retired definitions still load.** `xs.subtractive`, `xs.additive`, `xs.fm`, `xs.pm` and
+  `xs.sample` instruments validate as before and play through the hybrid engine: the synthesis
+  layer converts them (`toHybrid`, `convertValues`; losses are reported). Their presets are bank
+  entries with the same IDs (families Classic and Spectral). Measured against the retired engines'
+  own renders: loudness within 0.5 dB and timbre within 12 % at three registers, every preset.
+- `instruments.mjs` holds pure modules (parameter specs, envelopes, definitions, instances, the
+  reference preset) that run in Node and browsers without Web Audio.
+- `scheduleInstrumentVoices(events, {groupId, revision})`: the `scheduleFrequencyVoices` event
+  contract plus `instrument`, `dynamic` in [0, 1], optional `expression` (overrides, lanes,
+  modulators) and `seed`. The batch is validated (parameters, curves, capacity and cost) before any
+  node is created. Voices above the Nyquist limit return a silent token. Call
+  `prepareInstruments(instances)` first: it loads the worklet, wavetables and samples.
 - Cost is counted in OVE (one basic oscillator voice = 1); `budget` (default 512) is preflighted and
-  rejects rather than steals, for scheduled and held voices alike (held voices report a
-  budget error through `onError`). `getStatus()` reports `budget` and `budgetUsed`.
-- Instances from `instantiate()` are frozen and validated once; a mutable instance object
-  is revalidated on every use, so editing it after first use cannot bypass validation.
+  rejects rather than steals, for scheduled and held voices alike (held voices report a budget
+  error through `onError`). `getStatus()` reports `budget` and `budgetUsed`.
+- Instances from `instantiate()` are frozen and validated once; a mutable instance object is
+  revalidated on every use, so editing it after first use cannot bypass validation.
 - `setHeadroomGain(0..1]` scales the protector input; default 1 leaves the output unchanged.
-- `xs.basic-oscillator@1` (the "Reference sine" preset) takes the Hz voice path and
-  is sample-identical to the Hz API per voice.
 
-Tests: `npm --prefix packages/xen-audio test` (unit); `node tests/render-instruments.mjs`
-and `node tests/lab.mjs` (browser, `XEN_BROWSERS=chromium,firefox,webkit`). The lab is in
-`lab/`; `node packages/xen-audio/scripts/build-lab.mjs` (from the repository root, after
-`npm ci`) writes the portable `dist/xensound-lab/index.html`. Results and limitations:
-`docs/history/B05_2_ACCEPTANCE.md`. No listening or physical-device testing has been done.
+The synthesis layer also holds spectra S1–S7 with frozen tuning derivations (D-010), Sethares
+dissonance curves (D-014), expression lanes and modulators (D-030), and a mixer with buses, sends
+and effects (D-031).
 
-## B.05.3–B.05.7 XenSound layer (`xensound/`)
-
-A separate layer that the workstation does not import (D-025). It registers engines with the
-voice shell and adds pure tools:
-
-- Spectra S1–S7, with frozen tuning derivations (D-010), and Sethares dissonance curves (D-014).
-- Engines: additive (native or worklet), FM (native), PM (worklet) and sample (Hz zones, hashed and licensed assets).
-- Expression: lanes and modulators (in memory only, D-030).
-- A mixer with buses, sends and effects (D-031).
-
-```js
-import * as X from './xensound/index.mjs';  // importing registers the engines and expression handler
-import {instantiate} from './sound/index.mjs';
-const bell = instantiate(X.getXensoundPreset('xs.fm-bell'), {instanceId: 'b'});
-await audio.prepareInstruments([bell]);
-audio.scheduleInstrumentVoices([{voiceId: 'a', instrument: bell, dynamic: .14,
-  onsetAudioSeconds: t, releaseAudioSeconds: t + 1, frequencyHz: 261.63}], {groupId: 'g'});
-```
-
-Tests: unit (`tests/xensound.test.mjs`, part of `npm test`); PCM `node tests/render-xensound.mjs`;
-Spectral Studio `node tests/studio.mjs` (with `XEN_STUDIO_PORTABLE=dist/xensound-lab/studio.html`
-for the portable file); cost bench `node bench/xensound-cost.mjs --browser chromium`.
-Records: `docs/history/B05_3_ACCEPTANCE.md`, `B05_4_ACCEPTANCE.md`, `B05_5_7_ACCEPTANCE.md`.
-Not connected to the workstation until the B.05.8 proposal is approved. No listening or
-physical-device testing has been done.
+Tests: `npm test` (Node) and `npm run test:browser` (real browsers; `tests/render-convert.mjs`
+compares every converted preset with `tests/fixtures/legacy-reference.json`). The lab and Spectral
+Studio are in `lab/`; `npm run build` writes their portable files to `dist/xensound-lab/`.

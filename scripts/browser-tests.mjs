@@ -15,7 +15,7 @@ const browsers = process.env.XEN_BROWSERS ?? 'chromium';
 
 const suites = [
   ['render.mjs', {}, 'chromium'],            // native oscillator PCM (Chromium-only by design)
-  ['render-instruments.mjs', {}],
+  ['render-convert.mjs', {}],
   ['render-xensound.mjs', {}],
   ['render-hybrid.mjs', {}],
   ['render-limiter.mjs', {}],

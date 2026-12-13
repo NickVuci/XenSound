@@ -33,6 +33,7 @@ async function measure(engine, mode) {
       const B = await import(base + 'xensound/hybrid/bank.mjs');
       const A = await import(base + 'xensound/hybrid/analysis.mjs');
       const {offlineAdapter} = await import(base + 'offline-context.mjs');
+      await (await import(base + 'xensound/assets.mjs')).registerReferenceTone();   // xs.sample-reference
       const SR = 48000;
       async function render(instrument, notes, seconds) {
         const ctx = new OfflineAudioContext(2, Math.ceil(SR * seconds), SR), errors = [];

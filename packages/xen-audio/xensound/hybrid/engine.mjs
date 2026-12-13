@@ -11,7 +11,7 @@
 // Effects are per instrument instance (hybrid/fx.mjs), not per voice.
 import {loadWorklets, requireWorklets, storeValue, watchWorkletNode} from '../worklets.mjs';
 import {scheduleTrajectory} from '../trajectory.mjs';
-import {hybridCost, hybridTables, hybridTableIds, hybridTail, voiceConfig} from './definition.mjs';
+import {hybridCost, hybridTables, hybridTableIds, hybridTail, voiceConfig, requireSampleAssets} from './definition.mjs';
 import {insertFx, pendingFxCost} from './fx.mjs';
 
 export const HYBRID_STOP_MARGIN = 0.01;
@@ -95,7 +95,8 @@ function buildHybrid(v) {
 }
 
 export const HYBRID_ENGINE = Object.freeze({engineId: 'xs-hybrid', engineVersion: 1,
-  costPerVoice: values => hybridCost(values),
+  targets: Object.freeze(['pitch.offset', 'filter.cutoff', 'fm.index']),
+  costPerVoice: values => { requireSampleAssets(values); return hybridCost(values); },
   tailSeconds: values => hybridTail(values),
   prepare: prepareHybrid,
   build: buildHybrid,

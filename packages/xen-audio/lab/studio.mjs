@@ -1,11 +1,15 @@
-// XenSound Spectral Studio (B.05.3–B.05.7): a standalone development page for the xensound layer —
+// XenSound Spectral Studio (B.05.3–B.05.7): a standalone development page for the synthesis layer —
 // spectral construction (S1–S5, S7, user edits), waveform and measured-vs-theoretical spectra,
 // dissonance curves against tuning targets, FM/PM operators, the generated sample, modulation and
-// the mixer. Uses only public xen-audio / xensound APIs; nothing here touches the workstation.
+// the mixer. Additive, FM/PM and sample instruments are built in their own definitions and play on
+// the hybrid engine (D-049). Nothing here touches the workstation.
 import {createXenAudioEngine} from '../index.mjs';
 import * as S from '../sound/index.mjs';
 import * as X from '../xensound/index.mjs';
 import {offlineAdapter} from '../offline-context.mjs';
+import {LEGACY_PRESETS} from '../xensound/legacy-presets.mjs';
+const STUDIO_PRESETS = LEGACY_PRESETS.filter(p => p.definition.id !== 'xs.subtractive');
+const studioPreset = id => STUDIO_PRESETS.find(p => p.presetId === id) ?? (() => { throw new RangeError('Unknown preset ' + id + '.'); })();
 import {spectrum as powerSpectrum, peakHz, bandPower, SR} from '../tests/pcm-helpers.mjs';
 
 const $ = id => document.getElementById(id);
@@ -81,14 +85,14 @@ const SOURCES = [['harmonic', 'S1 · Harmonic series'], ['odd', 'S2 · Odd harmo
 for (const [v, label] of SOURCES) $('source').append(new Option(label, v));
 const presetGroup = document.createElement('optgroup');
 presetGroup.label = 'Presets';
-for (const p of X.XENSOUND_PRESETS) presetGroup.append(new Option(p.name, 'preset:' + p.presetId));
+for (const p of STUDIO_PRESETS) presetGroup.append(new Option(p.name, 'preset:' + p.presetId));
 $('source').append(presetGroup);
 for (const a of Object.keys(X.ALGORITHMS)) $('algorithm').append(new Option(a, a));
 // Short option text (model and weighting); the full model label is in the caption under the curve (D-014).
 // Long option text widened the page in WebKit, which lays a select out at its longest option.
 const SHORT_MODEL = {'sethares1993-product': 'Sethares 1993 · product a1·a2', 'sethares-min': 'Sethares · min(a1, a2)'};
 for (const [id, m] of Object.entries(X.DISSONANCE_MODELS)) { const o = new Option(SHORT_MODEL[id] ?? m.label, id); o.title = m.label; $('model').append(o); }
-const FIELDS = ['engine', 'source', 'count', 'rolloff', 'pseudo', 'tuning', 'temperament', 'inharm', 'runtime', 'algorithm', 'op2-ratio', 'op2-index',
+const FIELDS = ['engine', 'source', 'count', 'rolloff', 'pseudo', 'tuning', 'temperament', 'inharm', 'algorithm', 'op2-ratio', 'op2-index',
   'tracking', 'feedback', 'model', 'diss-f0', 'targets', 'ref', 'interval', 'compare', 'duration', 'vibrato', 'swell', 'reverb', 'delay'];
 for (const id of FIELDS) { const saved = store.get(id); if (saved !== null) $(id).value = saved; }
 if (!$('source').value) $('source').value = 'harmonic';
@@ -114,7 +118,7 @@ function amplitudeOptions(count) {
 export function buildSpectrum() {
   const source = $('source').value;
   if (source.startsWith('preset:')) {
-    const p = X.getXensoundPreset(source.slice(7));
+    const p = studioPreset(source.slice(7));
     return {spectrum: p.values.spectrum ?? null, preset: p, from: null};
   }
   const count = numberField('count', 1, 64, 'The number of partials'), opts = amplitudeOptions(count);
@@ -140,19 +144,18 @@ function refreshSpectrum() {
 const engineKind = () => $('engine').value;
 export function currentInstrument(spec = spectrum) {
   const kind = engineKind(), source = $('source').value;
-  const preset = source.startsWith('preset:') ? X.getXensoundPreset(source.slice(7)) : null;
+  const preset = source.startsWith('preset:') ? studioPreset(source.slice(7)) : null;
   if (preset && preset.definition.id === 'xs.' + kind && !(kind === 'additive' && (edited || spec !== spectrum))) {
-    const runtime = kind === 'additive' || kind === 'sample' ? {runtime: $('runtime').value} : {};
-    return S.instantiate({definition: preset.definition, values: {...preset.values, ...runtime}}, {instanceId: 'studio'});
+    return S.instantiate({definition: preset.definition, values: preset.values}, {instanceId: 'studio'});
   }
   if (kind === 'additive') {
     if (!spec) throw new RangeError('This preset is not an additive spectrum: choose an engine that matches it.');
     // Level by formula (RMS of the partial sum vs a unit sine, peak-capped); presets carry measured levels.
     const a = spec.partials.map(p => p.amplitude), rms = Math.sqrt(a.reduce((s, x) => s + x * x, 0)), sum = a.reduce((s, x) => s + x, 0);
-    return S.instantiate({definition: {id: 'xs.additive', version: 1}, values: {spectrum: spec, runtime: $('runtime').value,
+    return S.instantiate({definition: {id: 'xs.additive', version: 1}, values: {spectrum: spec,
       'amp.attack': 0.01, 'amp.release': 0.25, 'output.level': Math.min(1 / rms, 2 / sum, 8)}}, {instanceId: 'studio'});
   }
-  if (kind === 'sample') return S.instantiate({definition: {id: 'xs.sample', version: 1}, values: {runtime: $('runtime').value, 'output.level': 4.42}}, {instanceId: 'studio'});
+  if (kind === 'sample') return S.instantiate({definition: {id: 'xs.sample', version: 1}, values: {'output.level': 4.42}}, {instanceId: 'studio'});
   const values = {algorithm: $('algorithm').value, 'op2.ratio': numberField('op2-ratio', 1 / 64, 64, 'The modulator ratio'),
     'op2.index': numberField('op2-index', 0, 32, 'The index'), 'amp.attack': 0.005, 'amp.sustain': 0.8, 'amp.release': 0.3, 'output.level': 1.2};
   for (const n of [3, 4]) { values['op' + n + '.ratio'] = n - 1; values['op' + n + '.index'] = 1; }
@@ -214,7 +217,7 @@ function showInfo() {
   for (const el of document.querySelectorAll('[data-for]')) {
     const f = el.dataset.for, kind = engineKind(), source = $('source').value;
     const show = f === 'additive' ? kind === 'additive' : f === 'operators' ? kind === 'fm' || kind === 'pm' : f === 'fm' || f === 'pm' ? kind === f
-      : f === 'runtime' ? kind === 'additive' || kind === 'sample' : kind === 'additive' && source === f;
+      : kind === 'additive' && source === f;
     el.hidden = !show;
   }
   try {
@@ -470,7 +473,7 @@ for (const id of FIELDS) {
       if (SPECTRUM_FIELDS.has(id)) {
         const src = $('source').value;
         if (src.startsWith('preset:')) {
-          const p = X.getXensoundPreset(src.slice(7));
+          const p = studioPreset(src.slice(7));
           $('engine').value = p.definition.id.slice(3);
         }
         refreshSpectrum();

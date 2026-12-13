@@ -58,7 +58,7 @@ async function run(engine) {
       // 2. Transparent below the threshold: equal to the protector-only chain after the delay.
       // Effect-free patches: WebKit's ConvolverNode runs later reverb stages on background threads, so a
       // reverb tail can differ slightly between two renders whatever the output stage does.
-      const presets = [S.getPreset('xs.strings'), S.getPreset('xs.reed'), ...['xss.bass-reese', 'xss.paper-tines'].map(id => X.HYBRID_PRESETS.find(p => p.presetId === id))];
+      const presets = ['xs.strings', 'xs.reed', 'xss.bass-reese', 'xss.paper-tines'].map(id => X.bankEntry(id).preset);
       for (const preset of presets) {
         const inst = S.instantiate(preset, {instanceId: 'i'});
         const play = async a => { await a.prepareInstruments([inst]); a.scheduleInstrumentVoices([{voiceId: 'n', frequencyHz: 220, onsetAudioSeconds: 0.1, releaseAudioSeconds: 1.1, dynamic: 0.14, instrument: inst}], {groupId: 'g'}); };

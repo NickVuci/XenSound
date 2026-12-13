@@ -14,9 +14,9 @@ test('worklet voice failures reach reportError: processor exceptions and posted 
     'XenSound hybrid voice failed: table missing']);
 });
 
-test('every worklet voice engine watches its nodes', async () => {
+test('the hybrid engine watches every worklet voice node', async () => {
   const {readFile} = await import('node:fs/promises');
-  for (const file of ['../xensound/hybrid/engine.mjs', '../xensound/engines/additive.mjs', '../xensound/engines/operators.mjs', '../xensound/engines/sample.mjs']) {
+  for (const file of ['../xensound/hybrid/engine.mjs']) {   // the one synthesis engine (D-049)
     const source = await readFile(new URL(file, import.meta.url), 'utf8');
     const created = (source.match(/new AudioWorkletNode\(/g) ?? []).length, watched = (source.match(/watchWorkletNode\(node/g) ?? []).length;
     assert.ok(created > 0 && watched === created, file + ': ' + created + ' nodes, ' + watched + ' watched');

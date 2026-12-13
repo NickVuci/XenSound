@@ -6,14 +6,15 @@
 // explicit; structured fields (spectra, the custom cycle, macro names, routes) are `data`
 // parameters with strict validators that reject, never repair.
 //
-// Voice:   slot A + slot B (each off | wavetable | additive | pm) + sub oscillator + noise
+// Voice:   slot A + slot B (each off | wavetable | additive | pm | sample) + sub oscillator + noise
 //          → multimode SVF filter → optional 2× oversampled saturation → amplitude envelope.
 // Post:    per-instrument-instance effect chain (fx.mjs): drive, chorus, tempo-aware stereo delay,
 //          reverb, output trim. Every effect at mix 0 (or drive 0) is bypassed and not built.
 import {defineParameter as p} from '../../sound/params.mjs';
 import {definition} from '../../sound/definitions.mjs';
 import {harmonicSpectrum, validateSpectrum} from '../spectra.mjs';
-import {ALGORITHMS} from '../definitions.mjs';
+import {ALGORITHMS, validateZones, selectZone} from '../definitions.mjs';
+import {getSampleAsset} from '../assets.mjs';
 import {createHybridKernel} from './kernel.mjs';
 import {WAVETABLE_IDS, WAVETABLES, validateCycle, cycleKey, catalogueTable, customTable} from './tables.mjs';
 
@@ -21,7 +22,7 @@ const freeze = Object.freeze;
 const K = createHybridKernel();
 export const HYBRID_SOURCES = freeze([...K.SOURCES]);
 export const HYBRID_DESTINATIONS = freeze(K.DESTINATIONS.map(([id, unit, bound, lo, hi]) => freeze({id, unit, bound, lo, hi})));
-export const HYBRID_LIMITS = freeze({routes: 16, partials: 32, macroName: 24, unison: 4});
+export const HYBRID_LIMITS = freeze({routes: 16, partials: 256, macroName: 24, unison: 4});
 export const LFO_SHAPES = freeze([...K.LFO_SHAPES]);
 // Tempo sync: one LFO cycle lasts this many beats of the project tempo map.
 export const SYNC_BEATS = freeze({'8': 8, '4': 4, '2': 2, '1': 1, '1/2': 0.5, '1/3': 1 / 3, '1/4': 0.25, '1/6': 1 / 6, '1/8': 0.125});
@@ -41,11 +42,10 @@ export const DESTINATION_UNITS = freeze({cents: 'cents', gain: '', pan: '', posi
 function deepFreeze(v) { if (v && typeof v === 'object') { Object.values(v).forEach(deepFreeze); freeze(v); } return v; }
 function fail(path, message) { throw new RangeError(path + ': ' + message); }
 
-/** Additive spectra for the hybrid engine: xs-spectrum-1 with at most 32 partials. */
+/** Additive spectra for the hybrid engine: xs-spectrum-1 (up to 256 partials, ratios 1/64 to 1024). */
 export function validateHybridSpectrum(s, path = 'spectrum') {
   const v = validateSpectrum(s);
   if (v.partials.length > HYBRID_LIMITS.partials) fail(path, 'at most ' + HYBRID_LIMITS.partials + ' partials per source.');
-  if (v.partials.some(x => x.ratio > 64)) fail(path, 'partial ratios above 64 are not supported by the hybrid engine.');
   return v;
 }
 const optionalSpectrum = (s, path) => s === null ? null : validateHybridSpectrum(s, path);
@@ -97,8 +97,10 @@ function operator(X, n) {
   return [
     p({path: o + 'ratio', label: 'Operator ' + n + ' ratio', unit: 'ratio', range: [1 / 64, 64], scale: 'log', default: n === 2 ? 2 : 1}),
     p({path: o + 'level', label: 'Operator ' + n + ' carrier level', unit: 'gain', range: [0, 1], default: n === 1 ? 1 : 0.5}),
-    p({path: o + 'index', label: 'Operator ' + n + ' modulation index (radians)', unit: 'normalized', range: [0, 16], default: n === 1 ? 0 : 1}),
-    p({path: o + 'feedback', label: 'Operator ' + n + ' feedback (radians)', unit: 'normalized', range: [0, 1], default: 0}),
+    p({path: o + 'offsetHz', label: 'Operator ' + n + ' fixed frequency offset', unit: 'hz', range: [-2000, 2000], default: 0}),
+    p({path: o + 'index', label: 'Operator ' + n + ' modulation index (radians)', unit: 'normalized', range: [0, 32], default: n === 1 ? 0 : 1}),
+    p({path: o + 'feedback', label: 'Operator ' + n + ' feedback (radians)', unit: 'normalized', range: [0, 1.5], default: 0}),
+    p({path: o + 'expDecay', label: 'Operator ' + n + ' exponential decay time constant (0 = none)', unit: 'seconds', range: [0, 60], default: 0}),
     p({path: o + 'attack', label: 'Operator ' + n + ' attack', unit: 'seconds', range: [0.001, 20], scale: 'log', default: 0.002}),
     p({path: o + 'decay', label: 'Operator ' + n + ' decay', unit: 'seconds', range: [0.001, 30], scale: 'log', default: 0.6}),
     p({path: o + 'sustain', label: 'Operator ' + n + ' sustain', unit: 'normalized', range: [0, 1], default: 1}),
@@ -109,7 +111,7 @@ function operator(X, n) {
 function slot(X, defaults) {
   const name = X.toUpperCase();
   return [
-    p({path: X + '.mode', label: 'Source ' + name + ' type', unit: 'enum', enumValues: ['off', 'wavetable', 'additive', 'pm'], default: defaults.mode}),
+    p({path: X + '.mode', label: 'Source ' + name + ' type', unit: 'enum', enumValues: ['off', 'wavetable', 'additive', 'pm', 'sample'], default: defaults.mode}),
     p({path: X + '.level', label: 'Source ' + name + ' level', unit: 'gain', range: [0, 1], default: defaults.level}),
     p({path: X + '.pan', label: 'Source ' + name + ' pan', unit: 'normalized', range: [-1, 1], default: 0}),
     p({path: X + '.ratio', label: 'Source ' + name + ' coarse ratio to the nominal pitch', unit: 'ratio', range: [1 / 16, 16], scale: 'log', default: 1}),
@@ -147,15 +149,18 @@ function lfo(n) {
 export const HYBRID = definition({
   definitionId: 'xs.hybrid', version: 1, engine: 'xs-hybrid', engineVersion: 1,
   name: 'Hybrid (XenSound Studio)',
-  description: 'Two sources (wavetable, additive or phase modulation) with sub and noise, filter, saturation, modulation matrix and effects.',
+  description: 'Two sources (wavetable, additive, phase modulation or sample) with sub and noise, filter, saturation, modulation matrix and effects.',
   parameters: [
     ...slot('a', {mode: 'wavetable', level: 0.8}), ...slot('b', {mode: 'off', level: 0.5}),
     p({path: 'sub.level', label: 'Sub oscillator level', unit: 'gain', range: [0, 1], default: 0}),
     p({path: 'sub.octave', label: 'Sub oscillator octave (below the nominal pitch)', unit: 'enum', enumValues: ['-1', '-2'], default: '-1'}),
     p({path: 'sub.wave', label: 'Sub oscillator waveform', unit: 'enum', enumValues: ['sine', 'triangle', 'square'], default: 'sine'}),
+    p({path: 'sample.zones', label: 'Sample zones (Hz and dynamic ranges) for sources of type sample', unit: 'data', validate: validateZones,
+      // The generated reference tone's seamless loop (assets.mjs generateReferenceTone: 10 × 2400 frames).
+      default: validateZones([{assetId: 'xs.reference-tone', referenceHz: 220, loHz: 15, hiHz: 16001, loop: {start: 4800, end: 28800}}])}),
     p({path: 'noise.level', label: 'Noise level', unit: 'gain', range: [0, 1], default: 0}),
     p({path: 'noise.color', label: 'Noise colour', unit: 'enum', enumValues: ['white', 'pink'], default: 'white'}),
-    p({path: 'filter.mode', label: 'Filter type', unit: 'enum', enumValues: ['off', 'lowpass', 'bandpass', 'highpass'], default: 'off'}),
+    p({path: 'filter.mode', label: 'Filter type', unit: 'enum', enumValues: ['off', 'lowpass', 'bandpass', 'highpass', 'notch'], default: 'off'}),
     p({path: 'filter.cutoff', label: 'Filter cutoff at the tracking reference', unit: 'hz', range: [20, 20000], scale: 'log', default: 4000}),
     p({path: 'filter.resonance', label: 'Filter resonance', unit: 'normalized', range: [0, 1], default: 0.1}),
     p({path: 'filter.keyTrack', label: 'Filter key tracking (0 fixed, 1 follows the actual Hz)', unit: 'normalized', range: [0, 1.5], default: 0.5}),
@@ -195,7 +200,16 @@ export const HYBRID = definition({
 });
 
 // ---- Cross-field checks and the compiled kernel configuration ----------------------------------------
-const MODES = {off: 0, wavetable: 1, additive: 2, pm: 3};
+const MODES = {off: 0, wavetable: 1, additive: 2, pm: 3, sample: 4};
+const usesSamples = v => v['a.mode'] === 'sample' || v['b.mode'] === 'sample';
+const sampleId = asset => 'sample:' + asset.manifest.assetId + ':' + asset.manifest.sha256;
+
+/** Preflight for sample sources: every zone's asset must be registered (the engine's cost check calls it). */
+export function requireSampleAssets(v) {
+  if (!usesSamples(v)) return;
+  for (const z of v['sample.zones']) if (!getSampleAsset(z.assetId))
+    throw new RangeError('Sample asset ' + z.assetId + ' is unavailable (not loaded, or it failed its content-hash check).');
+}
 const PHASES = {reset: 0, random: 1, free: 2};
 const envArray = (v, x) => [v[x + '.attack'], v[x + '.attackCurve'], v[x + '.decay'], v[x + '.decayCurve'], v[x + '.sustain'], v[x + '.release'], v[x + '.releaseCurve']];
 
@@ -214,6 +228,7 @@ export function hybridTableIds(v) {
   const ids = new Set();
   for (const X of ['a', 'b']) if (v[X + '.mode'] === 'wavetable') ids.add(v[X + '.table'] === 'custom' ? cycleKey(v[X + '.cycle']) : v[X + '.table']);
   if (v['sub.level'] > 0 || v.routes.some(r => r.destination === 'sub.level')) ids.add('classic');
+  if (usesSamples(v)) for (const z of v['sample.zones']) { const a = getSampleAsset(z.assetId); if (a) ids.add(sampleId(a)); }
   return [...ids];
 }
 
@@ -223,6 +238,10 @@ export function hybridTables(v) {
   for (const X of ['a', 'b']) if (v[X + '.mode'] === 'wavetable')
     out.push(v[X + '.table'] === 'custom' ? customTable(v[X + '.cycle']) : catalogueTable(v[X + '.table']));
   if (v['sub.level'] > 0 || v.routes.some(r => r.destination === 'sub.level')) out.push(catalogueTable('classic'));
+  if (usesSamples(v)) for (const z of v['sample.zones']) {
+    const a = getSampleAsset(z.assetId);
+    if (a) out.push({id: sampleId(a), data: a.data, rate: a.manifest.sampleRate});
+  }
   return [...new Map(out.map(t => [t.id, t])).values()];
 }
 
@@ -258,8 +277,8 @@ export function compileHybrid(v) {
       const position = new Map(used.map((k, i) => [k, i]));
       const ops = used.map(k => {
         const o = X + '.pm.op' + (k + 1) + '.';
-        return {ratio: v[o + 'ratio'], level: v[o + 'level'], index: v[o + 'index'], feedback: v[o + 'feedback'], carrier: alg.carriers.includes(k),
-          env: [v[o + 'attack'], 0, v[o + 'decay'], 0.5, v[o + 'sustain'], v[o + 'release'], 0.5]};
+        return {ratio: v[o + 'ratio'], offsetHz: v[o + 'offsetHz'], level: v[o + 'level'], index: v[o + 'index'], feedback: v[o + 'feedback'],
+          tau: v[o + 'expDecay'], carrier: alg.carriers.includes(k), env: [v[o + 'attack'], 0, v[o + 'decay'], 0.5, v[o + 'sustain'], v[o + 'release'], 0.5]};
       });
       const matrix = used.map(k => alg.edges.filter(([, t]) => t === k).map(([j]) => position.get(j)));
       // Modulators are evaluated before what they modulate: highest operator number first.
@@ -280,7 +299,7 @@ export function compileHybrid(v) {
     slots, stereo,
     sub: {level: v['sub.level'], div: v['sub.octave'] === '-2' ? 4 : 2, frame: {sine: 0, triangle: 1, square: 3}[v['sub.wave']]},
     noise: {level: v['noise.level'], pink: v['noise.color'] === 'pink'},
-    filter: {mode: {off: 0, lowpass: 1, bandpass: 2, highpass: 3}[v['filter.mode']], cutoff: v['filter.cutoff'], res: v['filter.resonance'],
+    filter: {mode: {off: 0, lowpass: 1, bandpass: 2, highpass: 3, notch: 4}[v['filter.mode']], cutoff: v['filter.cutoff'], res: v['filter.resonance'],
       keyTrack: v['filter.keyTrack'], ref: v['filter.trackReference'], envAmount: v['filter.envAmount']},
     drive: {amount: v['drive.amount'], oversample: Number(v['drive.oversample'])},
     amp: envArray(v, 'amp'), fenv: envArray(v, 'fenv'), menv: envArray(v, 'menv'),
@@ -305,10 +324,23 @@ export function seedOf(text) {
   return h >>> 0;
 }
 
+/**
+ * The sample zone a voice plays (sources of type sample): chosen by the nominal Hz at the voice start
+ * and the dynamic (definitions.mjs selectZone). Throws when no zone covers the request.
+ */
+export function voiceSample(v, hz, dynamic) {
+  if (!usesSamples(v)) return null;
+  const z = selectZone(v['sample.zones'], hz, dynamic);
+  if (!z) throw new RangeError('No sample zone covers ' + hz.toFixed(3) + ' Hz at dynamic ' + dynamic.toFixed(3) + '.');
+  const a = getSampleAsset(z.assetId);
+  if (!a) throw new RangeError('Sample asset ' + z.assetId + ' is unavailable (not loaded, or it failed its content-hash check).');
+  return {id: sampleId(a), referenceHz: z.referenceHz, gain: Math.pow(10, z.gainDb / 20), loop: z.loop ? [z.loop.start, z.loop.end] : null};
+}
+
 /** Full voice configuration for the kernel. */
 export function voiceConfig(v, {startFrame = 0, startAge = 0, dynamic = 0.14, hz, projectSeconds = 0, clock = null, seed = 'voice'}) {
   return {...compileHybrid(v), startFrame, startAge, gain: dynamic * v['output.level'], velocity: velocityOf(dynamic), onsetHz: hz,
-    projectSeconds, seed: seedOf(seed), clock: clock ?? {t: [], b: [], bpm: 120}};
+    projectSeconds, seed: seedOf(seed), clock: clock ?? {t: [], b: [], bpm: 120}, sample: voiceSample(v, hz, dynamic)};
 }
 
 // ---- Cost model (OVE; one basic oscillator voice = 1) --------------------------------------------------
@@ -317,7 +349,7 @@ export function voiceConfig(v, {startFrame = 0, startAge = 0, dynamic = 0.14, hz
 // whether or not a stage is audible at a given moment, so the preflight bounds the worst case of the
 // patch: a stage that a route can open (sub.level, noise.level, drive, oddEven) is charged as open.
 export const HYBRID_COST = freeze({base: 4, filter: 1, wavetableMember: 2.4, oddEvenMember: 1.5, additiveSlot: 2.4,
-  additivePartial: 0.55, pmOperator: 2.4, sub: 3, noise: 3, drive: 3, driveOversampled: 11.5, route: 0.08, stereo: 1});
+  additivePartial: 0.55, pmOperator: 2.4, sample: 3, sub: 3, noise: 3, drive: 3, driveOversampled: 11.5, route: 0.08, stereo: 1});
 
 export function hybridCost(v) {
   checkHybrid(v);
@@ -328,6 +360,7 @@ export function hybridCost(v) {
     if (s.mode === 1) cost += s.wt.unison * (C.wavetableMember + (s.wt.oddEven !== 0 || routed(slot + 'oddEven') ? C.oddEvenMember : 0));
     if (s.mode === 2) cost += C.additiveSlot + C.additivePartial * s.add.n;
     if (s.mode === 3) cost += C.pmOperator * s.pm.ops.length * (s.pm.oversample === 2 ? 2.5 : 1);
+    if (s.mode === 4) cost += C.sample;
   });
   if (cfg.sub.level > 0 || routed('sub.level')) cost += C.sub;
   if (cfg.noise.level > 0 || routed('noise.level')) cost += C.noise;

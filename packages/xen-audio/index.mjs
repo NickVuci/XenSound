@@ -2,12 +2,12 @@
 // B.01.3: shared Hz-first voices and scheduled logarithmic pitch trajectories.
 // One context and one voice lifecycle for all app playback.
 // The caller owns UI selection/highlighting; this module owns sound only.
-// B.05.2 XenSound: instrument voices (scheduleInstrumentVoices, startInstrumentVoice) share the
-// same gate, group, revision, capacity and cancellation shell as Hz voices.
-import {validateInstance, resolveVoiceParameters, costPerVoice, tailSecondsFor, activeOscillators} from './sound/instrument.mjs';
-import {waveTable} from './sound/waves.mjs';
-import {buildSubtractiveVoice, noiseSamples} from './engines/subtractive.mjs';
-import {findEngine, getExpressionHandler} from './sound/registry.mjs';
+// Instrument voices (scheduleInstrumentVoices, startInstrumentVoice) share the same gate, group,
+// revision, capacity and cancellation shell as Hz voices. xs.basic-oscillator plays on the original
+// oscillator path; every other instrument plays through a registered engine (the synthesis layer's
+// hybrid engine, D-049).
+import {validateInstance, resolveVoiceParameters, costPerVoice, tailSecondsFor} from './sound/instrument.mjs';
+import {findEngine, getExpressionHandler, getInstanceAdapter} from './sound/registry.mjs';
 import {MIN_FREQUENCY, MAX_FREQUENCY, isAudibleFrequency} from "../xen-math/frequency.mjs";
 import {checkLimiterOptions, loadLimiter, createLimiterNode, limiterLatencyFrames, LIMITER_DEFAULTS} from './limiter.mjs';
 export {MIN_FREQUENCY, MAX_FREQUENCY, isAudibleFrequency, LIMITER_DEFAULTS};
@@ -509,7 +509,7 @@ export function createXenAudioEngine({
       // Shared per-instance inserts not built yet (effect racks) are charged once per instance.
       const pending = new Map();
       for (const event of live) {
-        const engine = event.definition && event.definition.engine !== 'subtractive' ? findEngine(event.definition.engine) : null;
+        const engine = event.definition && event.definition.engine !== 'basic-oscillator' ? findEngine(event.definition.engine) : null;
         if (engine?.insertCost && !pending.has(event.instanceId)) pending.set(event.instanceId, engine.insertCost(resourcesFor(context), event.values, event.instanceId));
       }
       for (const cost of pending.values()) required += cost;
@@ -546,8 +546,7 @@ export function createXenAudioEngine({
   function resourcesFor(ctx) {
     let r = contextResources.get(ctx);
     if (!r) {
-      const waves = new Map(), cached = new Map();
-      let noise = null;
+      const cached = new Map();
       r = {
         // The context that real node constructors (AudioWorkletNode, AudioBufferSourceNode options) need.
         raw: ctx.raw ?? ctx,
@@ -559,19 +558,6 @@ export function createXenAudioEngine({
         cache(key, make) {
           if (!cached.has(key)) cached.set(key, make());
           return cached.get(key);
-        },
-        periodicWave(table) {
-          let w = waves.get(table.key);
-          if (!w) { const {real, imag} = table.make(); w = ctx.createPeriodicWave(real, imag); waves.set(table.key, w); }
-          return w;
-        },
-        noiseBuffer() {
-          if (!noise) {
-            const length = 1 << 17;
-            noise = ctx.createBuffer(1, length, ctx.sampleRate);
-            noise.getChannelData(0).set(noiseSamples(length));
-          }
-          return noise;
         }
       };
       contextResources.set(ctx, r);
@@ -585,10 +571,20 @@ export function createXenAudioEngine({
     Object.isFrozen(instance.values) && Object.values(instance.values).every(v => !v || typeof v !== 'object' || Object.isFrozen(v));
   function instrumentOf(instance) {
     if (instance && typeof instance === 'object' && validatedInstances.has(instance)) return validatedInstances.get(instance);
-    const valid = validateInstance(instance);
+    // Instruments of retired definitions are played through the hybrid engine (D-049, synthesis.mjs).
+    const adapt = getInstanceAdapter(), valid = adapt ? adapt(validateInstance(instance)) : validateInstance(instance);
     if (immutable(instance)) validatedInstances.set(instance, valid);
     return valid;
   }
+  // Expression overrides name the parameters of the instrument as given. When the adapter converts it
+  // (a retired definition, D-049), apply them to the original values first, then convert.
+  function instrumentWithOverrides(instance, expression) {
+    const played = instrumentOf(instance);
+    if (!expression?.overrides || played.definition.id === instance.definition.id) return [played, expression];
+    const {overrides, ...rest} = expression;
+    return [instrumentOf({...instance, values: {...instance.values, ...overrides}}), Object.keys(rest).length ? rest : undefined];
+  }
+
   function checkDynamic(value) {
     if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1)
       throw new RangeError('dynamic must be a number within [0, 1].');
@@ -608,9 +604,9 @@ export function createXenAudioEngine({
       return createVoiceHz(hz, values['osc.wave'], at, dynamic * values['output.level'], LIVE_ATTACK,
         release === null ? undefined : release - at, group, voiceRevision, points, true, inputForVoice ? inputForVoice(destination) : destination);
     }
-    const registered = definition.engine === 'subtractive' ? null : findEngine(definition.engine);
-    if (definition.engine !== 'subtractive' && !registered)
-      throw new RangeError('Unsupported synthesis engine ' + definition.engine + '.');
+    const registered = findEngine(definition.engine);
+    if (!registered)
+      throw new RangeError('Unsupported synthesis engine ' + definition.engine + ' (' + definition.definitionId + '): import synthesis.mjs.');
     const cost = costPerVoice(definition, values);
     if (voices.size >= maxVoices) throw new RangeError('Audio voice capacity exceeded (' + maxVoices + ').');
     if (usedBudget() + cost > budget) throw new RangeError('Audio cost budget exceeded (' + budget + ' OVE).');
@@ -634,7 +630,7 @@ export function createXenAudioEngine({
       gainScale: dynamic * values['output.level'], dynamic, seed, timing, resources: resourcesFor(context)};
     let built, extra = {nodes: [], sources: []};
     try {
-      built = registered ? registered.build(spec) : buildSubtractiveVoice(spec);
+      built = registered.build(spec);
       if (expression) extra = getExpressionHandler().apply({context, targets: {...built.targets, 'amp.level': {unit: 'gain', params: [modGain.gain]}},
         at, release, expression, elapsed: expressionElapsed, seed, values, hz, points, resources: spec.resources});
     } catch (error) {
@@ -684,8 +680,8 @@ export function createXenAudioEngine({
       throw new TypeError('Each event needs a nonempty voiceId.');
     if (!Number.isFinite(onset) || onset < 0 || !Number.isFinite(release) || release <= onset)
       throw new RangeError('Event times must be finite, nonnegative, and strictly ordered.');
-    const instance = instrumentOf(event.instrument);
-    const {definition, values, expression} = resolveVoiceParameters(instance, event.expression);
+    const [instance, given] = instrumentWithOverrides(event.instrument, event.expression);
+    const {definition, values, expression} = resolveVoiceParameters(instance, given);
     const seed = event.seed ?? voiceId;
     if (typeof seed !== 'string') throw new TypeError('seed must be a string.');
     if (event.busId !== undefined) routeOf(event.busId);
@@ -749,8 +745,8 @@ export function createXenAudioEngine({
   function startInstrumentVoice(hz, instrument, options = {}) {
     if (disposed) throw Error('Audio engine is disposed.');
     let target = checkHz(hz), voice, cancelled = false, released = false;
-    const instance = instrumentOf(instrument);
-    const {definition, values, expression} = resolveVoiceParameters(instance, options.expression);
+    const [instance, given] = instrumentWithOverrides(instrument, options.expression);
+    const {definition, values, expression} = resolveVoiceParameters(instance, given);
     const instanceId = instance.instanceId;
     const dynamic = checkDynamic(options.dynamic ?? 0.14);
     const busId = options.busId;
@@ -816,14 +812,8 @@ export function createXenAudioEngine({
     if (context && context.state !== 'closed') {
       const r = resourcesFor(context);
       for (const {definition, values} of valid.map(i => resolveVoiceParameters(i))) {
-        const registered = definition.engine === 'subtractive' ? null : findEngine(definition.engine);
+        const registered = findEngine(definition.engine);
         if (registered?.prepare) await registered.prepare({context, resources: r, values});
-        if (definition.engine !== 'subtractive') continue;
-        for (const n of activeOscillators(values)) {
-          const table = waveTable(values['osc' + n + '.wave'], {pulseWidth: values['osc' + n + '.pulseWidth'], harmonics: values['osc' + n + '.harmonics']});
-          if (table) r.periodicWave(table);
-        }
-        if (values['noise.level'] > 0) r.noiseBuffer();
       }
     }
     return {instruments: valid.length};

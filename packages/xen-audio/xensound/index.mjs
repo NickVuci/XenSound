@@ -11,10 +11,7 @@ export * from './modulation.mjs';
 export * from './mixer.mjs';
 export * from './assets.mjs';
 export {WORKLET_SOURCE, WORKLET_PROCESSORS, loadWorklets, workletsReady} from './worklets.mjs';
-export {ADDITIVE_COST, NATIVE_FIREFOX_PARTIAL_LIMIT, nativePartialLimit, additiveCost} from './engines/additive.mjs';
-export {OPERATOR_COST, fmCost, pmCost, carsonBandwidth, aliasFreeLimitHz} from './engines/operators.mjs';
-export {SAMPLE_COST, sampleCost} from './engines/sample.mjs';
-export {XENSOUND_PRESETS, getXensoundPreset} from './presets.mjs';
+export {toHybrid, convertValues, isLegacyDefinition, LEGACY_DEFINITIONS} from './convert.mjs';
 // XenSound Studio (xs.hybrid@1): definition, factory bank, tables and measurement helpers.
 export {HYBRID, HYBRID_SOURCES, HYBRID_DESTINATIONS, HYBRID_LIMITS, SOURCE_LABELS, DESTINATION_LABELS, DESTINATION_UNITS, LFO_SHAPES as HYBRID_LFO_SHAPES,
   SYNC_BEATS, DELAY_BEATS, POLARITIES, hybridCost, costRating, hybridTail, checkHybrid, validateRoutes} from './hybrid/definition.mjs';

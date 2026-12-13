@@ -1,3 +1,8 @@
+// TEST FIXTURE, not part of XenSound. The retired native-node subtractive engine (XenSound 0.2.0),
+// registered under its old engine id so the voice-shell tests can exercise the instrument path
+// (budget, atomic batches, cancellation, held voices) against a real multi-node graph on a recording
+// fake context. Instruments of xs.subtractive reach it only where synthesis.mjs (which converts them
+// to the hybrid engine, D-049) is not imported, as in these tests.
 // B.05.2 subtractive@1 engine: builds one voice's source subgraph from native Web Audio nodes.
 // The shared voice shell (index.mjs) owns the gate, groups, revisions, capacity and cancellation.
 //
@@ -8,9 +13,11 @@
 // using the same exponential ramps as the basic oscillator voice. Filter frequency follows
 // cutoff * (f0 / reference)^keyTrack (also exponential between pitch knots, hence exact); the filter
 // envelope is applied in cents on the biquad's detune parameter.
-import {envelopeFrom, planEnvelope, planRelease, envelopeValue} from '../sound/envelope.mjs';
-import {waveTable} from '../sound/waves.mjs';
-import {activeOscillators} from '../sound/instrument.mjs';
+import {envelopeFrom, planEnvelope, planRelease, envelopeValue} from '../../sound/envelope.mjs';
+import {waveTable} from '../../sound/waves.mjs';
+import {registerEngine} from '../../sound/registry.mjs';
+
+const activeOscillators = values => [1, 2, 3].filter(n => values['osc' + n + '.level'] > 0);
 
 export const NYQUIST_FRACTION = 0.45;   // static per-oscillator exclusion limit (decision D-017)
 export const STOP_MARGIN = 0.01;
@@ -85,7 +92,7 @@ export function buildSubtractiveVoice(v) {
       if (peakHz(hz, points) * factor >= limit) continue;   // excluded for this voice (documented)
       const osc = make(context.createOscillator()), mix = make(context.createGain());
       const table = waveTable(values[o + 'wave'], {pulseWidth: values[o + 'pulseWidth'], harmonics: values[o + 'harmonics']});
-      if (table) osc.setPeriodicWave(resources.periodicWave(table));
+      if (table) osc.setPeriodicWave(resources.cache('wave:' + table.key, () => { const {real, imag} = table.make(); return context.createPeriodicWave(real, imag); }));
       else osc.type = values[o + 'wave'];
       // Ratio scales the trajectory; detune uses the oscillator's own cents parameter.
       scheduleFrequency(osc.frequency, hz, points, at, f => f * values[o + 'ratio']);
@@ -98,7 +105,7 @@ export function buildSubtractiveVoice(v) {
     }
     if (values['noise.level'] > 0) {
       const src = make(context.createBufferSource()), mix = make(context.createGain());
-      src.buffer = resources.noiseBuffer();
+      src.buffer = resources.cache('noise', () => { const b = context.createBuffer(1, 1 << 17, context.sampleRate); b.getChannelData(0).set(noiseSamples(1 << 17)); return b; });
       src.loop = true;
       mix.gain.value = values['noise.level'];
       src.connect(mix);
@@ -161,3 +168,11 @@ export function buildSubtractiveVoice(v) {
     throw error;
   }
 }
+
+const COST = {base: 0.5, oscillator: 1.2, noise: 0.5, filter: 2.5};
+export const SUBTRACTIVE_TEST_ENGINE = registerEngine(Object.freeze({engineId: 'subtractive', engineVersion: 1,
+  costPerVoice: values => COST.base + COST.oscillator * activeOscillators(values).length +
+    (values['noise.level'] > 0 ? COST.noise : 0) + (values['filter.type'] !== 'off' ? COST.filter : 0),
+  tailSeconds: values => values['amp.release'],
+  targets: Object.freeze(['pitch.offset', 'filter.cutoff']),
+  build: buildSubtractiveVoice}));

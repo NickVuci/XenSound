@@ -29,7 +29,7 @@ export const EFFECT_TYPES = freeze({
 
 /**
  * Effect cost per bus or return instance, in OVE: upper bounds of the B.05.7 Chromium measurements
- * (bench/xensound-cost.mjs: eq 1.08 for three bands, delay 1.01, chorus 2.29 for three voices,
+ * (measured by the retired bench/xensound-cost.mjs, XenSound 0.2.0: eq 1.08 for three bands, delay 1.01, chorus 2.29 for three voices,
  * compressor 2.31, reverb 15.2 for a 2.5 s impulse). Reported by mixReport; the voice budget
  * (OVE preflight) covers voices only, so a transport should add report.costOVE to its estimate.
  */

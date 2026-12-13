@@ -1,7 +1,7 @@
 // B.05.2 instrument instances, presets and per-voice parameter resolution. Pure.
 import {checkValue, valuesEqual} from './params.mjs';
 import {getDefinition} from './definitions.mjs';
-import {findEngine, getExpressionHandler} from './registry.mjs';
+import {findEngine, getExpressionHandler, getInstanceAdapter} from './registry.mjs';
 
 const freeze = Object.freeze;
 export const ID = /^[A-Za-z][A-Za-z0-9_.:-]{0,127}$/;
@@ -100,26 +100,31 @@ export function resolveVoiceParameters(instance, expression) {
 
 const BASIC_TAIL = 0.07;   // 60 ms gate fade + 10 ms stop margin (the oscillator voice's release)
 
+// The engine that plays (definition, values): its own, or, for a retired definition, the engine of the
+// instrument the registered adapter converts it to (D-049).
+function played(definition, values) {
+  const engine = findEngine(definition.engine);
+  if (engine) return {engine, values};
+  const adapt = getInstanceAdapter();
+  if (adapt) {
+    const instance = adapt(instantiate({definition: {id: definition.definitionId, version: definition.version}, values}, {instanceId: 'cost'}));
+    const target = findEngine(definitionOf(instance.definition).engine);
+    if (target) return {engine: target, values: instance.values};
+  }
+  throw new RangeError('Instrument definition ' + definition.definitionId + ' needs the synthesis layer: import synthesis.mjs, which plays it through the hybrid engine.');
+}
+
 export function tailSecondsFor(definition, values) {
   if (definition.engine === 'basic-oscillator') return BASIC_TAIL;
-  const engine = definition.engine === 'subtractive' ? null : findEngine(definition.engine);
-  return engine ? engine.tailSeconds(values) : values['amp.release'];
+  const p = played(definition, values);
+  return p.engine.tailSeconds(p.values);
 }
 
-export function activeOscillators(values) {
-  return [1, 2, 3].filter(n => values['osc' + n + '.level'] > 0);
-}
-
-/**
- * Cost per voice in OVE (oscillator-voice equivalents; one basic oscillator voice = 1). The constants are
- * conservative upper bounds fitted to the B.05.2 Chromium measurements (docs/history/B05_2_*.md).
- */
-export const COST = freeze({basic: 1, base: 0.5, oscillator: 1.2, noise: 0.5, filter: 2.5});
+/** Cost per voice in OVE (oscillator-voice equivalents; one basic oscillator voice = 1). */
+export const COST = freeze({basic: 1});
 
 export function costPerVoice(definition, values) {
   if (definition.engine === 'basic-oscillator') return COST.basic;
-  const engine = definition.engine === 'subtractive' ? null : findEngine(definition.engine);
-  if (engine) return engine.costPerVoice(values);
-  return COST.base + COST.oscillator * activeOscillators(values).length +
-    (values['noise.level'] > 0 ? COST.noise : 0) + (values['filter.type'] !== 'off' ? COST.filter : 0);
+  const p = played(definition, values);
+  return p.engine.costPerVoice(p.values);
 }
