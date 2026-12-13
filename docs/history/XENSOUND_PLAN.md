@@ -11,7 +11,7 @@ Authoritative tracker: [PROGRESS.md](PROGRESS.md). Decisions: [DECISIONS.md](DEC
 
 ## Stage protocol (every stage)
 
-Requirements → rationale → implementation docs → unit, integration and regression tests → native PCM tests → performance measurements vs baseline → GitHub CI → known limitations → acceptance record (`docs/xensound/B05_n_*.md`). Existing tests are never weakened. Failures are resolved before acceptance and before dependent stages start.
+Requirements → rationale → implementation docs → unit, integration and regression tests → native PCM tests → performance measurements vs baseline → GitHub CI → known limitations → acceptance record (`docs/history/B05_n_*.md`). Existing tests are never weakened. Failures are resolved before acceptance and before dependent stages start.
 
 ## Stages and exit criteria
 

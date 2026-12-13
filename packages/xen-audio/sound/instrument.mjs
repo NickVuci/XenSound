@@ -112,7 +112,7 @@ export function activeOscillators(values) {
 
 /**
  * Cost per voice in OVE (oscillator-voice equivalents; one basic oscillator voice = 1). The constants are
- * conservative upper bounds fitted to the B.05.2 Chromium measurements (docs/xensound/B05_2_*.md).
+ * conservative upper bounds fitted to the B.05.2 Chromium measurements (docs/history/B05_2_*.md).
  */
 export const COST = freeze({basic: 1, base: 0.5, oscillator: 1.2, noise: 0.5, filter: 2.5});
 

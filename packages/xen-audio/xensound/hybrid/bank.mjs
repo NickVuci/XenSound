@@ -1,6 +1,6 @@
 // XenSound Studio — factory bank for xs.hybrid@1: Init, 12 reference patches and 80 originals in eight
 // families. Descriptions state design intentions, not listening results (listening acceptance is the
-// owner's, docs/xensound/XENSOUND_STUDIO_ACCEPTANCE.md).
+// owner's, docs/history/XENSOUND_STUDIO_ACCEPTANCE.md).
 //
 // Every entry carries a stable ID (never reused), name, family, description, tags, four named macros
 // (routes in the patch itself), a register {lo, hi, root} in Hz, a preview phrase and chord (ratios to

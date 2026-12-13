@@ -1,4 +1,9 @@
-# Xen Audio — B.01.3
+# XenSound engine (packages/xen-audio)
+
+Public entry points: `index.mjs` (engine), `instruments.mjs`, `synthesis.mjs`, `offline.mjs`,
+`analysis.mjs`. Everything else here is internal. See the repository README.
+
+## Voice shell (B.01.3)
 
 Standalone ES-module audio library, extracted from [TemperamentExplorer audio.mjs](https://github.com/NickVuci/TemperamentExplorer/blob/fa84853aaddf9c396231ef6693a50e31c973d109/src/ui/audio.mjs).
 Uses XenCore frequency bounds. The voice shell works independently of the editor and project schema.
@@ -80,6 +85,25 @@ rather than silently steal voices. Allocated voices include scheduled and fading
 voices until cleanup. Failed Hz scheduling rolls back created graphs. The default
 synthesis envelopes, gains, waves and frequency policy are unchanged.
 
+## Output stage
+
+Every voice and bus feeds one mix input, then: input gain (0.25 × headroom) → **output limiter** →
+**protector** (static soft clipper: identity up to 0.6, ceiling 0.95) → master volume → device.
+
+- The limiter (`limiter.mjs`, AudioWorklet) is a linked-stereo peak limiter with a 3 ms look-ahead,
+  threshold 0.6 (the protector's linear limit), 40 ms hold and 0.25 s release. Below the threshold it
+  is a pure delay (gain exactly 1); above it the gain is already down when the peak arrives, so the
+  protector never bends the waveform. Measured in Chromium: a 6-voice chord peaking near 2.0 has
+  −40 dB residual distortion through the limiter against −14 dB through the protector alone.
+- Its delay (145 frames at 48 kHz) is reported: `getStatus().outputStage` (`'limiter'` or
+  `'protector'`), `getStatus().outputStageLatencyMs`, and it is included in `outputLatency()` and
+  `audibleTime()`. Scheduling on the audio clock is unchanged.
+- `createXenAudioEngine({outputLimiter})`: `true` (default), `false` (protector only) or
+  `{threshold, lookahead, hold, release}`. Without AudioWorklet the chain stays protector-only.
+- Offline renders: use `renderOffline()` from `offline.mjs`. It removes the delay, so an export is
+  aligned to the audio clock and sounds like playback. Measurements of an instrument itself pass
+  `engineOptions: {outputLimiter: false}`.
+
 Master volume: setMasterVolume(value) / getMasterVolume() use a separate post-protection gain in [0,1], default 1. Changes are smoothed with an 8 ms time constant and do not modify voice amplitudes or project data.
 
 Audio preparation has a configurable resumeTimeoutMs (default 5000 ms). A blocked
@@ -125,7 +149,7 @@ Tests: `npm --prefix packages/xen-audio test` (unit); `node tests/render-instrum
 and `node tests/lab.mjs` (browser, `XEN_BROWSERS=chromium,firefox,webkit`). The lab is in
 `lab/`; `node packages/xen-audio/scripts/build-lab.mjs` (from the repository root, after
 `npm ci`) writes the portable `dist/xensound-lab/index.html`. Results and limitations:
-`docs/xensound/B05_2_ACCEPTANCE.md`. No listening or physical-device testing has been done.
+`docs/history/B05_2_ACCEPTANCE.md`. No listening or physical-device testing has been done.
 
 ## B.05.3–B.05.7 XenSound layer (`xensound/`)
 
@@ -149,6 +173,6 @@ audio.scheduleInstrumentVoices([{voiceId: 'a', instrument: bell, dynamic: .14,
 Tests: unit (`tests/xensound.test.mjs`, part of `npm test`); PCM `node tests/render-xensound.mjs`;
 Spectral Studio `node tests/studio.mjs` (with `XEN_STUDIO_PORTABLE=dist/xensound-lab/studio.html`
 for the portable file); cost bench `node bench/xensound-cost.mjs --browser chromium`.
-Records: `docs/xensound/B05_3_ACCEPTANCE.md`, `B05_4_ACCEPTANCE.md`, `B05_5_7_ACCEPTANCE.md`.
+Records: `docs/history/B05_3_ACCEPTANCE.md`, `B05_4_ACCEPTANCE.md`, `B05_5_7_ACCEPTANCE.md`.
 Not connected to the workstation until the B.05.8 proposal is approved. No listening or
 physical-device testing has been done.

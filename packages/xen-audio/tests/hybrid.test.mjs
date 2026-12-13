@@ -1,6 +1,6 @@
 // XenSound Studio — xs.hybrid@1 DSP core: definition, validation, kernel acceptance gates measured on
 // the host-independent PCM harness (the same kernel source runs in the AudioWorklet; the browser
-// equivalence check is tests/render-hybrid.mjs). Gates: docs/xensound/XENSOUND_STUDIO_ACCEPTANCE.md.
+// equivalence check is tests/render-hybrid.mjs). Gates: docs/history/XENSOUND_STUDIO_ACCEPTANCE.md.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as S from '../sound/index.mjs';

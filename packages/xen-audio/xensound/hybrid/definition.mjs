@@ -313,7 +313,7 @@ export function voiceConfig(v, {startFrame = 0, startAge = 0, dynamic = 0.14, hz
 
 // ---- Cost model (OVE; one basic oscillator voice = 1) --------------------------------------------------
 // Constants are upper bounds of the kernel's measured cost relative to one basic oscillator voice
-// (bench/hybrid-cost.mjs; docs/xensound/XENSOUND_STUDIO_ACCEPTANCE.md §Cost). Every term is charged
+// (bench/hybrid-cost.mjs; docs/history/XENSOUND_STUDIO_ACCEPTANCE.md §Cost). Every term is charged
 // whether or not a stage is audible at a given moment, so the preflight bounds the worst case of the
 // patch: a stage that a route can open (sub.level, noise.level, drive, oddEven) is charged as open.
 export const HYBRID_COST = freeze({base: 4, filter: 1, wavetableMember: 2.4, oddEvenMember: 1.5, additiveSlot: 2.4,

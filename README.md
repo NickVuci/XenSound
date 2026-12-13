@@ -1,23 +1,58 @@
 # XenSound
 
-XenSound renders audio for [XenStudio](https://github.com/NickVuci/XenStudio). It owns the Web Audio voice lifecycle, instrument definitions, additive, subtractive, FM, PM, sample and hybrid engines, modulation, effects, mixing and lab tools. Frequency limits and exact spectral calculations come from [XenCore](https://github.com/NickVuci/XenCore). No editor is required.
+XenSound is the sound engine for every Nick Vuci xenharmonic app, starting with
+[XenStudio](https://github.com/NickVuci/XenStudio). It owns the Web Audio voice lifecycle, instrument
+definitions, the synthesis engines (hybrid, additive, subtractive, FM, PM, sample), modulation,
+effects, mixing, the output stage and offline rendering. Pitch is always physical frequency in Hz on
+the audio clock, so any tuning works. Frequency limits and exact spectral maths come from
+[XenCore](https://github.com/NickVuci/XenCore). Status: [docs/STATUS.md](docs/STATUS.md).
 
-Use Node.js 22 or newer. From a fresh checkout run `npm ci`, then `npm test` and `npm run build`. Open `dist/xensound-lab/index.html` or `dist/xensound-lab/studio.html` for the portable labs. Browser render tests use `npm run test:render` with `PLAYWRIGHT_MODULE` set to the Playwright entry point.
+## Public API
+
+An app imports XenSound through these five files and nothing else. Their exports are frozen by
+`tests/api-surface.json`; every other file is internal and can change.
+
+| Entry point | Package export | What it gives you |
+|---|---|---|
+| `packages/xen-audio/index.mjs` | `@nickvuci/xensound/engine` (also the top level of `.`) | `createXenAudioEngine`: voices, groups, scheduling, Stop, clock, output stage |
+| `packages/xen-audio/instruments.mjs` | `./instruments` | definitions, presets, `instantiate`, validation |
+| `packages/xen-audio/synthesis.mjs` | `./synthesis` | the synthesis engines, factory bank, spectra, modulation, mixer |
+| `packages/xen-audio/offline.mjs` | `./offline` | `renderOffline` for exports and measurements |
+| `packages/xen-audio/analysis.mjs` | `./analysis` | spectrum, frequency, loudness and true-peak measurement |
+
+Browser apps that load modules without a bundler stage `packages/xen-audio` (with XenCore's
+`packages/xen-math` beside it) and import those files by path, as XenStudio does.
 
 ```js
-import { createXenAudioEngine, instruments, synthesis } from './index.mjs';
+import {createXenAudioEngine} from './packages/xen-audio/index.mjs';
+import {instantiate} from './packages/xen-audio/instruments.mjs';
+import {HYBRID_PRESETS} from './packages/xen-audio/synthesis.mjs';
 
-const audio = createXenAudioEngine({ onError: console.error });
-// In a user gesture handler
-await audio.prepare();
-const note = audio.startVoiceHz(440, { groupId: 'demo', wave: 'sine', gain: 0.1 });
-note.release();
+const audio = createXenAudioEngine({onError: console.error});
+await audio.prepare();                       // in a user gesture handler
+const keys = instantiate(HYBRID_PRESETS[0], {instanceId: 'keys'});
+await audio.prepareInstruments([keys]);
+const t = audio.currentTime() + 0.05;
+audio.scheduleInstrumentVoices([5 / 4, 3 / 2, 7 / 4].map((r, i) => ({
+  voiceId: 'n' + i, instrument: keys, frequencyHz: 261.63 * r, dynamic: 0.14,
+  onsetAudioSeconds: t, releaseAudioSeconds: t + 1.5})), {groupId: 'demo'});
 ```
 
-[Voice API](packages/xen-audio/README.md) · [Engine specifications and acceptance records](docs/xensound/README.md)
+Engine reference: [packages/xen-audio/README.md](packages/xen-audio/README.md).
 
 ## Development
 
-Edit the engine in `packages/xen-audio`. The npm lockfile pins XenCore by Git commit and archive integrity. Installation stages only its math entry points and generated browser library at ignored paths for native ES module loading. Change the commit URL in package.json and run `npm install` to update the pin. Commit both manifests together. XenStudio separately pins this engine and supplies the same math modules.
+Node.js 22 or newer. `npm ci`, then:
 
-[Earlier history in XenCore](https://github.com/NickVuci/XenCore/tree/c73a77e0e0b786eff26a3fd29f3074281a7e2214/packages/xen-audio)
+- `npm test`: Node suites (mocked Web Audio graphs, maths, API surface).
+- `npm run build`: the portable lab and Spectral Studio in `dist/xensound-lab/`.
+- `npx playwright install chromium` once, then `npm run test:browser`: every real-browser suite.
+  `XEN_BROWSERS=chromium,firefox,webkit` runs all three engines. CI runs unit tests and all three
+  browsers on every push and pull request.
+
+XenCore is pinned by Git commit in `package.json` (`git+https://…/XenCore.git#<commit>`). To update
+it, change the commit and run `npm install`, then commit both manifests together. Installation
+stages XenCore's maths entry points at ignored paths so native ES modules resolve.
+
+Decisions: [docs/DECISIONS.md](docs/DECISIONS.md). Changes: [CHANGELOG.md](CHANGELOG.md).
+Development record before the split from XenCore: [docs/history](docs/history/README.md).

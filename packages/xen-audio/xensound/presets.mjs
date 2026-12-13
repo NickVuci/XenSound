@@ -1,7 +1,7 @@
 // B.05.3–B.05.5 presets. Descriptions state design intentions, not listening results. `output.level`
 // follows the D-008/D-018 rule (RMS matched to the reference sine at 220 Hz, dynamic 0.14, unless the
 // single-voice peak would exceed 0.28; then the peak is set to 0.28); values measured in Chromium by
-// tests/render-xensound.mjs (LEVELS line) and recorded in docs/xensound/B05_3_ACCEPTANCE.md.
+// tests/render-xensound.mjs (LEVELS line) and recorded in docs/history/B05_3_ACCEPTANCE.md.
 import './register.mjs';
 import {validatePreset} from '../sound/instrument.mjs';
 import {harmonicSpectrum, selectedHarmonicSpectrum, stretchedSpectrum, freeBarSpectrum, stiffStringSpectrum, mappedSpectrum} from './spectra.mjs';

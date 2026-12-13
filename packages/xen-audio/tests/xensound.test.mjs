@@ -407,7 +407,7 @@ test('mixer Stop: old chains are discarded on the audio clock (timer source end)
 
 test('D-034: cost models bound every Chromium, Firefox and WebKit CI measurement; worklet is the additive default', async () => {
   const {readFile} = await import('node:fs/promises');
-  const docs = new URL('../../../docs/xensound/', import.meta.url);
+  const docs = new URL('../../../docs/history/', import.meta.url);
   const modelOf = row => {
     const n = Number(row.label.match(/^(\d+)/)?.[1]);
     switch (row.group) {

@@ -1,6 +1,8 @@
-# XenSound (B.05) — generalized musical sound engine
+# XenSound development record (B.05, XenCore era)
 
-XenSound extends `packages/xen-audio` with a tuning-independent instrument and synthesis framework. This directory holds its development record.
+**Historical.** These records were written while XenSound lived inside the XenCore monorepo, before the December 2026 split. Paths such as `apps/workstation`, `packages/xen-music`, `scripts/verify.mjs` and branch names refer to that repository, and some relative links point to XenCore documents that are not in this repository. Decisions D-001 to D-042 are here; later decisions continue in [../DECISIONS.md](../DECISIONS.md). Current state: [../STATUS.md](../STATUS.md).
+
+XenSound extends `packages/xen-audio` with a tuning-independent instrument and synthesis framework.
 
 | Document | Purpose |
 |---|---|
@@ -25,7 +27,7 @@ XenSound extends `packages/xen-audio` with a tuning-independent instrument and s
 Re-run the baseline (needs Playwright with Chromium):
 
 ```
-node packages/xen-audio/bench/baseline.mjs --out docs/xensound/baseline-chromium.json
+node packages/xen-audio/bench/baseline.mjs --out docs/history/baseline-chromium.json
 # or PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs node packages/xen-audio/bench/baseline.mjs
 ```
 
@@ -41,4 +43,4 @@ node packages/xen-audio/bench/baseline.mjs --out docs/xensound/baseline-chromium
 | master | `e52a23d`; ancestor of the branch point (unchanged) |
 | XenSound branch | `feature/xen-sound`. The mirror `claude/friendly-shannon-xni1sc` had the same commits and was retired at the B.04 MVP merge (2026-12-05). XenSound merges into `master` by pull request. |
 
-The [development and CI policy](../DEVELOPMENT_AND_CI_POLICY.md) defines when XenCore CI runs XenSound browser verification, integrated reproducibility and B.04 release evidence. The branch-point data above records the earlier synchronization through #10.
+The [development and CI policy](https://github.com/NickVuci/XenCore/blob/fd693ed5260cdcd7e234dca5b1e921ba3cf848a1/docs/DEVELOPMENT_AND_CI_POLICY.md) defines when XenCore CI runs XenSound browser verification, integrated reproducibility and B.04 release evidence. The branch-point data above records the earlier synchronization through #10.

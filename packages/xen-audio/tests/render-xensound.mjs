@@ -1,6 +1,6 @@
 // B.05.3–B.05.7 native PCM verification of the xensound layer (real browser OfflineAudioContext,
 // real AudioWorklet). Browsers: XEN_BROWSERS=chromium,firefox,webkit (default chromium).
-// Thresholds are the exit criteria of docs/xensound/XENSOUND_PLAN.md and the B.05 brief; none is
+// Thresholds are the exit criteria of docs/history/XENSOUND_PLAN.md and the B.05 brief; none is
 // loosened per engine. Measured values are printed so acceptance records cite real numbers.
 import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
