@@ -110,6 +110,9 @@ async function run(engine) {
         const pcm = await f.render();
         const first = H.rms(pcm, 0.1, 0.13), echo1 = H.rms(pcm, 0.35, 0.38), gap = H.rms(pcm, 0.2, 0.33);
         check('fx delay: 1/2 beat at 120 bpm echoes 0.25 s later (mix 0.5: echo level = dry level ± 1 dB, silent gap)', Math.abs(H.db(echo1 / first)) < 1 && gap < 0.01 * first, {echoDb: H.db(echo1 / first), gapDb: H.db(gap / first)});
+        // Firefox can dispatch the tail sources' "ended" events after startRendering() resolves: wait
+        // (≤ 1 s) for the release rather than reading the budget at that instant. A leak still fails.
+        for (let i = 0; i < 100 && f.engine.getStatus().budgetUsed !== 0; i++) await new Promise(r => setTimeout(r, 10));
         check('fx rack: reserved cost while live, released when its tail has ended', used > f.engine.getInstrumentInfo(echo).costPerVoice && f.engine.getStatus().budgetUsed === 0,
           {used, after: f.engine.getStatus().budgetUsed});
         const verb = make({...click, 'fx.reverb.mix': 0.4, 'fx.reverb.size': 1.2}, 'fx2');

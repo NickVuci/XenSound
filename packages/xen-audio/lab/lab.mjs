@@ -1,7 +1,9 @@
 // XenSound Lab (B.05.2): a standalone development page for auditioning instrument presets at
-// arbitrary frequencies. It uses only the public xen-audio and sound APIs.
+// arbitrary frequencies: the reference sine and the Classic hybrid patches (the B.05.2 presets,
+// converted to the hybrid engine, D-049). It uses only the public XenSound entry points.
 import {createXenAudioEngine} from '../index.mjs';
-import {BUILTIN_PRESETS, DEFAULT_PRESET_ID, instantiate, getDefinition, costPerVoice, tailSecondsFor} from '../sound/index.mjs';
+import {BUILTIN_PRESETS, DEFAULT_PRESET_ID, instantiate, getDefinition, costPerVoice, tailSecondsFor} from '../instruments.mjs';
+import {HYBRID_BANK} from '../synthesis.mjs';
 import {offlineAdapter} from '../offline-context.mjs';
 import {spectrum, peakHz, SR} from '../tests/pcm-helpers.mjs';
 
@@ -52,15 +54,16 @@ export function parseChord(text) {
 const cents = ratio => 1200 * Math.log2(ratio);
 
 // ---- State ----
+const LAB_PRESETS = [...BUILTIN_PRESETS, ...HYBRID_BANK.filter(e => e.family === 'Classic' && e.preset.values['a.mode'] !== 'sample').map(e => e.preset)];
 const presetSelect = $('preset');
-for (const category of [...new Set(BUILTIN_PRESETS.map(p => p.category))]) {
+for (const category of [...new Set(LAB_PRESETS.map(p => p.category))]) {
   const group = document.createElement('optgroup');
   group.label = category;
-  for (const p of BUILTIN_PRESETS.filter(q => q.category === category))
+  for (const p of LAB_PRESETS.filter(q => q.category === category))
     group.append(new Option(p.name, p.presetId));
   presetSelect.append(group);
 }
-presetSelect.value = BUILTIN_PRESETS.some(p => p.presetId === store.get('preset')) ? store.get('preset') : DEFAULT_PRESET_ID;
+presetSelect.value = LAB_PRESETS.some(p => p.presetId === store.get('preset')) ? store.get('preset') : DEFAULT_PRESET_ID;
 for (const id of ['ref', 'chord', 'glide-from', 'glide-to', 'duration', 'dynamic']) {
   const saved = store.get(id);
   if (saved !== null) $(id).value = saved;
@@ -69,7 +72,7 @@ for (const id of ['ref', 'chord', 'glide-from', 'glide-to', 'duration', 'dynamic
 let engine = null, instrument = null, soundingUntil = 0;
 
 function currentInstrument() {
-  const preset = BUILTIN_PRESETS.find(p => p.presetId === presetSelect.value);
+  const preset = LAB_PRESETS.find(p => p.presetId === presetSelect.value);
   if (!instrument || instrument.presetOrigin.presetId !== preset.presetId) instrument = instantiate(preset, {instanceId: 'lab'});
   return {preset, instrument};
 }
@@ -130,6 +133,9 @@ function events(kind) {
 async function play(kind) {
   if (performance.now() < soundingUntil) { stop(); return; }
   try {
+    // Check the inputs before waiting for audio, so a typo is reported at once.
+    reference(); duration();
+    if (kind === 'chord') parseChord($('chord').value);
     await ready();
     engine.cancelGroup(GROUP);
     const list = events(kind);
@@ -152,8 +158,9 @@ export async function measure() {
   const ref = reference(), d = duration(), chord = parseChord($('chord').value), {instrument: inst} = currentInstrument();
   const tail = tailSecondsFor(getDefinition(inst.definition.id, inst.definition.version), inst.values);
   const ctx = new OfflineAudioContext(1, Math.ceil(SR * (d + tail + 0.2)), SR);
-  const offline = createXenAudioEngine({createContext: () => offlineAdapter(ctx), onError: fail, maxVoices: 64});
+  const offline = createXenAudioEngine({createContext: () => offlineAdapter(ctx), onError: fail, maxVoices: 64, outputLimiter: false});
   await offline.prepare();
+  await offline.prepareInstruments([inst]);
   offline.scheduleInstrumentVoices(chord.map((p, i) => ({voiceId: 'm' + i, onsetAudioSeconds: 0.01, releaseAudioSeconds: 0.01 + d,
     instrument: inst, dynamic: dynamic(), frequencyHz: ref * p.ratio})), {groupId: 'measure'});
   const t0 = performance.now();
@@ -214,4 +221,4 @@ setInterval(() => {
 $('dynamic-out').textContent = dynamic().toFixed(2);
 showInstrument();
 showPitches();
-globalThis.xensoundLab = {get engine() { return engine; }, measure, parsePitch, parseChord};
+globalThis.xensoundLab = {get engine() { return engine; }, get instrument() { return currentInstrument().instrument; }, measure, parsePitch, parseChord};

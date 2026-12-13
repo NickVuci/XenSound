@@ -31,7 +31,7 @@ async function check(engine, mode) {
 
     const results = [];
     const ok = (name, cond, value) => results.push({name, ok: !!cond, value});
-    ok('ten presets plus the reference listed', await page.locator('#preset option').count() === 11);
+    ok('reference sine plus the 13 Classic hybrid patches listed', await page.locator('#preset option').count() === 14, await page.locator('#preset option').count());
     ok('brand link', await page.locator('a.home').evaluate(a => a.href === 'https://nickvuci.com/' && a.target === '_blank' && a.rel === 'noopener'));
     const rows = await page.locator('#pitch-list li').allTextContents();
     ok('chord frequencies listed', rows.length === 4 && rows[1].includes('386.31¢') && rows[1].includes('327.032 Hz'), rows);
@@ -56,8 +56,9 @@ async function check(engine, mode) {
     await page.selectOption('#preset', 'xs.strings');
     await page.click('#glide');
     await page.waitForFunction(() => xensoundLab.engine.getStatus().activeVoices === 1, null, {timeout: 5000});
-    const used = await page.evaluate(() => xensoundLab.engine.getStatus().budgetUsed);
-    ok('glide uses the strings cost (6.6 OVE)', Math.abs(used - 6.6) < 1e-9, used);
+    const [used, cost] = await page.evaluate(() => [xensoundLab.engine.getStatus().budgetUsed,
+      xensoundLab.engine.getInstrumentInfo(xensoundLab.instrument).costPerVoice]);
+    ok('glide uses the strings cost (one hybrid voice)', used > 0 && Math.abs(used - cost) < 1e-9, {used, cost});
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => xensoundLab.engine.getStatus().activeVoices === 0, null, {timeout: 5000});
 

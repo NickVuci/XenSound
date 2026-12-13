@@ -1,6 +1,6 @@
-// XenSound Studio — factory bank for xs.hybrid@1: Init, 12 reference patches and 80 originals in eight
-// families. Descriptions state design intentions, not listening results (listening acceptance is the
-// owner's, docs/xensound/XENSOUND_STUDIO_ACCEPTANCE.md).
+// XenSound Studio — factory bank for xs.hybrid@1: Init, 12 reference patches, 80 originals in eight
+// families, and the 21 Classic and Spectral patches converted from the retired engines. Descriptions state design intentions, not listening results (listening acceptance is the
+// owner's, docs/history/XENSOUND_STUDIO_ACCEPTANCE.md).
 //
 // Every entry carries a stable ID (never reused), name, family, description, tags, four named macros
 // (routes in the patch itself), a register {lo, hi, root} in Hz, a preview phrase and chord (ratios to
@@ -17,6 +17,8 @@ import * as XM from '../../../xen-math/index.mjs';
 import {harmonicSpectrum, selectedHarmonicSpectrum, mappedSpectrum, stretchedSpectrum, freeBarSpectrum, validateSpectrum} from '../spectra.mjs';
 import {HYBRID, hybridCost, costRating} from './definition.mjs';
 import {BANK_CALIBRATION} from './bank-calibration.mjs';
+import {LEGACY_PRESETS} from '../legacy-presets.mjs';
+import {convertValues} from '../convert.mjs';
 
 const freeze = Object.freeze;
 const HY = freeze({id: 'xs.hybrid', version: 1});
@@ -75,8 +77,10 @@ const seq = (ratios, step = 0.3, length = 0.28, last = 0.8) => ratios.map((x, i)
 
 // ---- Families -----------------------------------------------------------------------------------------------
 export const FAMILIES = freeze(['Reference', 'Bass', 'Keys and mallets', 'Leads', 'Pads and textures', 'Plucks and bells',
-  'Brass, strings and reeds', 'Rhythm and effects', 'Xen reference', 'Init']);
+  'Brass, strings and reeds', 'Rhythm and effects', 'Xen reference', 'Classic', 'Spectral', 'Init']);
 const FAMILY_DEFAULTS = {
+  'Classic': {root: 220, register: [55, 1760], phrase: PHRASE.keys, chord: CHORD.major},
+  'Spectral': {root: 220, register: [55, 1760], phrase: PHRASE.keys, chord: CHORD.major},
   'Reference': {root: 220, register: [55, 1760], phrase: PHRASE.keys, chord: CHORD.major},
   'Bass': {root: 55, register: [27.5, 330], phrase: PHRASE.bass, chord: CHORD.open},
   'Keys and mallets': {root: 220, register: [65, 2100], phrase: PHRASE.keys, chord: CHORD.major},
@@ -420,6 +424,23 @@ patch('xss.xen-13edt-pad', 'Tritave Pad', 'Xen reference', '13edt pad on a reed 
 patch('xss.xen-13edt-pluck', 'Tritave Pluck', 'Xen reference', '13edt pluck: odd-only wavetable balance (odd/even +1) with a short filter envelope.', ['xen', '13edt', 'pluck'],
   {...wt('a', 'classic', 2 / 3), 'a.oddEven': 1, ...lp(600, 0.25, 3600, 0.6), ...fenv(0.001, 0.2, 0, 0.15), ...amp(0.001, 0.8, 0, 0.3), ...delay(0.15, '1/3', 0.3)},
   {phrase: seq(t13([0, 3, 4, 6, 7, 10, 13]), 0.18, 0.16), chord: t13([0, 6, 10])});
+
+// ---- Classic and Spectral (21): the retired engines' presets as hybrid patches, same IDs (D-049) ---------------
+// Converted by convert.mjs (levels and spectra matched to the retired engines' renders), then
+// calibrated like every other entry. Only values that differ from the hybrid defaults are kept.
+{
+  const defaults = resolveValues(HYBRID, {});
+  const same = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
+  const ENGINE = {'xs.subtractive': 'subtractive', 'xs.additive': 'additive', 'xs.fm': 'FM', 'xs.pm': 'PM', 'xs.sample': 'sample'};
+  for (const p of LEGACY_PRESETS) {
+    const {values} = convertValues(p.definition.id, p.values);
+    const over = Object.fromEntries(Object.entries(values).filter(([k, v]) => !same(v, defaults[k])));
+    delete over.macros; delete over.routes;
+    patch(p.presetId, p.name, p.definition.id === 'xs.additive' ? 'Spectral' : 'Classic',
+      (p.description ? p.description + ' ' : '') + 'Classic XenSound ' + ENGINE[p.definition.id] + ' preset, now a hybrid patch.',
+      [...p.tags, 'classic'], over);
+  }
+}
 
 // ---- Build ----------------------------------------------------------------------------------------------------------------------------
 function finish({presetId, name, family, description, tags, values, meta}) {

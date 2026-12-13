@@ -17,12 +17,23 @@ async function run(engine) {
     return await page.evaluate(async base => {
       const {createXenAudioEngine} = await import(base + 'index.mjs');
       const S = await import(base + 'sound/index.mjs');
+      const X = await import(base + 'synthesis.mjs');
+      const {LEGACY_PRESETS} = await import(base + 'xensound/legacy-presets.mjs');
       const H = await import(base + 'tests/pcm-helpers.mjs');
+      await X.registerReferenceTone();
+      // Schedules are deferred to render(), where each batch's instruments are prepared first (the hybrid
+      // engine loads its worklet and tables in prepareInstruments; the retired native engine needed none).
+      const offline = async (seconds, options) => {
+        const f = await H.offline(createXenAudioEngine, seconds, options), schedule = f.engine.scheduleInstrumentVoices.bind(f.engine), render = f.render, queue = [];
+        f.engine.scheduleInstrumentVoices = (events, g) => { queue.push([events, g]); return []; };
+        f.render = async () => { for (const [events, g] of queue) { await f.engine.prepareInstruments(events.map(e => e.instrument)); schedule(events, g); } return render(); };
+        return f;
+      };
       const {SR} = H;
       const results = [];
       const check = (name, ok, value) => results.push({name, ok: !!ok, value});
       const inst = (values, id = 'i') => S.instantiate({definition: {id: 'xs.subtractive', version: 1}, values}, {instanceId: id});
-      const preset = id => S.instantiate(S.getPreset(id), {instanceId: id});
+      const preset = id => S.instantiate(LEGACY_PRESETS.find(p => p.presetId === id), {instanceId: id});
       const group = {groupId: 'g'};
       const sine = (extra = {}) => inst({'osc1.wave': 'sine', 'amp.attack': 0.004, 'amp.sustain': 1, ...extra});
 
@@ -45,7 +56,7 @@ async function run(engine) {
         // (a) Every voice alone: bit-identical through both APIs.
         let worstSingle = 0;
         for (const e of events) {
-          const a = await H.offline(createXenAudioEngine, e.releaseAudioSeconds + 0.1), b = await H.offline(createXenAudioEngine, e.releaseAudioSeconds + 0.1);
+          const a = await offline(e.releaseAudioSeconds + 0.1), b = await offline(e.releaseAudioSeconds + 0.1);
           a.engine.scheduleFrequencyVoices([e], group);
           b.engine.scheduleInstrumentVoices([asInstrument(e)], group);
           worstSingle = Math.max(worstSingle, maxDiff(await a.render(), await b.render()));
@@ -54,7 +65,7 @@ async function run(engine) {
         // (b) The polyphonic mix: within scheduleFrequencyVoices' own run-to-run variation (Chromium sums many
         // inputs in varying order, so even the unchanged API is not bit-reproducible across contexts).
         const render = async useInstrument => {
-          const f = await H.offline(createXenAudioEngine, 2.4);
+          const f = await offline(2.4);
           if (useInstrument) f.engine.scheduleInstrumentVoices(events.map(asInstrument), group);
           else f.engine.scheduleFrequencyVoices(events, group);
           return f.render();
@@ -66,7 +77,7 @@ async function run(engine) {
 
       // 2. Oscillator ratio and detune accuracy relative to the nominal pitch (<= 0.1 cents).
       for (const [f0, ratio, detune] of [[15, 1, 0], [55, 1.5, 0], [220, 1.5, 0], [317.25, 1, 13.7], [1000, 2.5, -31], [4000, 1.25, 0], [8000, 1, 0]]) {
-        const f = await H.offline(createXenAudioEngine, 3.2);
+        const f = await offline(3.2);
         f.engine.scheduleInstrumentVoices([{voiceId: 'o', frequencyHz: f0, onsetAudioSeconds: 0.1, releaseAudioSeconds: 3.1, dynamic: 0.2,
           instrument: sine({'osc1.ratio': ratio, 'osc1.detune': detune})}], group);
         const pcm = await f.render(), n = 131072, expected = f0 * ratio * 2 ** (detune / 1200);
@@ -77,7 +88,7 @@ async function run(engine) {
       // 3. Custom and pulse PeriodicWave harmonic amplitudes (+/- 0.5 dB relative to the fundamental).
       {
         const amps = [1, 0.5, 0.25, 0, 0.125];
-        const f = await H.offline(createXenAudioEngine, 1.6);
+        const f = await offline(1.6);
         f.engine.scheduleInstrumentVoices([{voiceId: 'c', frequencyHz: 220, onsetAudioSeconds: 0.05, releaseAudioSeconds: 1.5, dynamic: 0.2,
           instrument: inst({'osc1.wave': 'custom', 'osc1.harmonics': amps})}], group);
         const pcm = await f.render(), n = 32768, p = H.spectrum(pcm, Math.floor(0.3 * SR), n), p1 = H.bandPower(p, n, 220);
@@ -85,7 +96,7 @@ async function run(engine) {
         for (const [k, a] of amps.entries()) if (a > 0 && k > 0) worst = Math.max(worst, Math.abs(10 * Math.log10(H.bandPower(p, n, 220 * (k + 1)) / p1) - H.db(a)));
         check('custom harmonic amplitudes', worst <= 0.5, worst);
         check('custom zero harmonic absent (<= -60 dB)', 10 * Math.log10(H.bandPower(p, n, 880) / p1) <= -60, 10 * Math.log10(H.bandPower(p, n, 880) / p1));
-        const g = await H.offline(createXenAudioEngine, 1.6), d = 0.25;
+        const g = await offline(1.6), d = 0.25;
         g.engine.scheduleInstrumentVoices([{voiceId: 'p', frequencyHz: 220, onsetAudioSeconds: 0.05, releaseAudioSeconds: 1.5, dynamic: 0.2,
           instrument: inst({'osc1.wave': 'pulse', 'osc1.pulseWidth': d})}], group);
         const q = H.spectrum(await g.render(), Math.floor(0.3 * SR), n), q1 = H.bandPower(q, n, 220);
@@ -98,7 +109,7 @@ async function run(engine) {
       // 4. Alias floor of instrument oscillators (relative to total energy).
       for (const [wave, extra] of [['sawtooth', {}], ['square', {}], ['pulse', {'osc1.pulseWidth': 0.2}]])
         for (const hz of [1000, 3520]) {
-          const f = await H.offline(createXenAudioEngine, 1.6);
+          const f = await offline(1.6);
           f.engine.scheduleInstrumentVoices([{voiceId: 'a', frequencyHz: hz, onsetAudioSeconds: 0.05, releaseAudioSeconds: 1.5, dynamic: 0.2,
             instrument: inst({'osc1.wave': wave, ...extra})}], group);
           const n = 32768, r = H.aliasRatioDb(H.spectrum(await f.render(), Math.floor(0.3 * SR), n), n, hz);
@@ -110,7 +121,7 @@ async function run(engine) {
         ['linear ADSR', {'amp.attack': 0.05, 'amp.attackCurve': 0, 'amp.decay': 0.1, 'amp.decayCurve': 0, 'amp.sustain': 0.5, 'amp.release': 0.2, 'amp.releaseCurve': 0}, 0.1, 0.6, 0.01],
         ['curved ADSR', {'amp.attack': 0.08, 'amp.attackCurve': -0.6, 'amp.decay': 0.15, 'amp.decayCurve': 0.8, 'amp.sustain': 0.4, 'amp.release': 0.3, 'amp.releaseCurve': 0.7}, 0.1, 0.7, 0.02],
         ['release during attack', {'amp.attack': 0.3, 'amp.attackCurve': 0, 'amp.release': 0.1, 'amp.releaseCurve': 0.5}, 0.1, 0.2, 0.02]]) {
-        const f = await H.offline(createXenAudioEngine, 1.4), hz = 1000, scale = 0.25;
+        const f = await offline(1.4), hz = 1000, scale = 0.25;
         const instrument = sine(env);
         f.engine.scheduleInstrumentVoices([{voiceId: 'e', frequencyHz: hz, onsetAudioSeconds: onset, releaseAudioSeconds: release, dynamic: scale, instrument}], group);
         const pcm = await f.render(), e = S.envelopeFrom(instrument.values, 'amp');
@@ -132,7 +143,7 @@ async function run(engine) {
         const env = {'amp.attack': 0.05, 'amp.attackCurve': 0, 'amp.decay': 0.12, 'amp.decayCurve': 0, 'amp.sustain': 0.4,
           'amp.release': 0.15, 'amp.releaseCurve': 0};
         const render = async (values, releaseAt) => {
-          const f = await H.offline(createXenAudioEngine, 1.1);
+          const f = await offline(1.1);
           f.engine.scheduleInstrumentVoices([{voiceId: 'b', frequencyHz: hz, onsetAudioSeconds: onset, releaseAudioSeconds: releaseAt, dynamic: dyn,
             instrument: sine(values)}], group);
           return f.render();
@@ -159,7 +170,7 @@ async function run(engine) {
 
       // 6. Click proxies: onset and cancellation slopes never exceed the steady waveform's.
       {
-        const f = await H.offline(createXenAudioEngine, 1);
+        const f = await offline(1);
         f.engine.scheduleInstrumentVoices([{voiceId: 'k', frequencyHz: 80, onsetAudioSeconds: 0.1, releaseAudioSeconds: 0.9, dynamic: 0.3, instrument: sine()}], group);
         // Cancelling mid-render needs OfflineAudioContext.suspend(time), which Firefox does not implement.
         const canSuspend = typeof f.ctx.suspend === 'function';
@@ -188,7 +199,9 @@ async function run(engine) {
         Object.defineProperty(adapter, 'currentTime', {get: () => now ?? ctx.currentTime});
         const engine = createXenAudioEngine({createContext: () => adapter, maxVoices: 64, budget: 1e6});
         await engine.prepare();
-        engine.scheduleInstrumentVoices([{voiceId: 'k', frequencyHz: 80, onsetAudioSeconds: 0.1, releaseAudioSeconds: 0.9, dynamic: 0.3, instrument: sine()}], group);
+        const instrument = sine();
+        await engine.prepareInstruments([instrument]);
+        engine.scheduleInstrumentVoices([{voiceId: 'k', frequencyHz: 80, onsetAudioSeconds: 0.1, releaseAudioSeconds: 0.9, dynamic: 0.3, instrument}], group);
         now = 0.5;
         engine.cancelGroup('g');
         now = null;
@@ -204,7 +217,7 @@ async function run(engine) {
         for (const hz of [100, 300, 700, 1000, 1400, 3000, 8000]) {
           const expected = H.db(H.biquadMagnitude(type, 1000, q, hz));
           if (expected < -40) continue;
-          const f = await H.offline(createXenAudioEngine, 1.1);
+          const f = await offline(1.1);
           f.engine.scheduleInstrumentVoices([{voiceId: 'f', frequencyHz: hz, onsetAudioSeconds: 0.02, releaseAudioSeconds: 1.05, dynamic: 0.1,
             instrument: sine({'filter.type': type, 'filter.cutoff': 1000, 'filter.resonance': q})}], group);
           const measured = H.db(H.rms(await f.render(), 0.5, 1.0) * Math.SQRT2 / 0.1);
@@ -217,7 +230,7 @@ async function run(engine) {
       {
         let worst = 0;
         for (const hz of [55, 220, 880, 3000]) {
-          const f = await H.offline(createXenAudioEngine, 1.1);
+          const f = await offline(1.1);
           f.engine.scheduleInstrumentVoices([{voiceId: 't', frequencyHz: hz, onsetAudioSeconds: 0.02, releaseAudioSeconds: 1.05, dynamic: 0.1,
             instrument: sine({'filter.type': 'bandpass', 'filter.cutoff': 220, 'filter.keyTrack': 1, 'filter.trackReference': 220, 'filter.resonance': 10})}], group);
           worst = Math.max(worst, Math.abs(H.db(H.rms(await f.render(), 0.5, 1.0) * Math.SQRT2 / 0.1)));
@@ -227,7 +240,7 @@ async function run(engine) {
 
       // 9. Filter envelope on detune: +2400 cents moves a 200 Hz low-pass to 800 Hz (|H| = Q there).
       {
-        const f = await H.offline(createXenAudioEngine, 1.1);
+        const f = await offline(1.1);
         f.engine.scheduleInstrumentVoices([{voiceId: 'v', frequencyHz: 800, onsetAudioSeconds: 0.02, releaseAudioSeconds: 1.05, dynamic: 0.1,
           instrument: sine({'filter.type': 'lowpass', 'filter.cutoff': 200, 'filter.resonance': Math.SQRT1_2, 'filter.envAmount': 2400,
             'fenv.attack': 0.001, 'fenv.decay': 0.001, 'fenv.sustain': 1})}], group);
@@ -239,7 +252,7 @@ async function run(engine) {
       {
         const reed = preset('xs.reed'), renders = [];
         for (const seed of ['a', 'a', 'b']) {
-          const f = await H.offline(createXenAudioEngine, 0.5);
+          const f = await offline(0.5);
           f.engine.scheduleInstrumentVoices([{voiceId: 'n', seed, frequencyHz: 220, onsetAudioSeconds: 0.01, releaseAudioSeconds: 0.4, dynamic: 0.14, instrument: reed}], group);
           renders.push(await f.render());
         }
@@ -250,23 +263,32 @@ async function run(engine) {
         check('deterministic seeded noise (same seed <= 1e-6, other seed > 1e-3)', same <= 1e-6 && differ > 1e-3, {same, differ});
       }
 
-      // 11. Loudness normalisation: preset RMS over a 1 s note at 220 Hz, dynamic 0.14, within 0.5 dB of the reference sine.
+      // 11. Every retired preset, converted to the hybrid engine (D-049), against the retired engines' own
+      // renders (tests/fixtures/legacy-reference.json; same note, dynamic and window, output stage off):
+      // loudness over the note within 0.5 dB, early and late windows within 0.75 dB (where audible),
+      // spectral centroid within 12 %.
       const levels = {};
       {
-        const measure = async instrument => {
-          const f = await H.offline(createXenAudioEngine, 1.4);
-          f.engine.scheduleInstrumentVoices([{voiceId: 'l', frequencyHz: 220, onsetAudioSeconds: 0.1, releaseAudioSeconds: 1.1, dynamic: 0.14, instrument}], group);
-          const pcm = await f.render();
-          return {rms: H.rms(pcm, 0.1, 1.1), peak: H.peak(pcm)};
-        };
-        const reference = await measure(preset('xs.reference-sine'));
-        for (const p of S.BUILTIN_PRESETS) {
-          const m = await measure(preset(p.presetId)), offset = H.db(m.rms / reference.rms);
-          // D-008: RMS-match to the reference sine, but never let one voice peak above PEAK_CAP (2x the reference).
-          const suggestedLevel = p.values['output.level'] * Math.min(reference.rms / m.rms, S.PEAK_CAP / m.peak);
-          levels[p.presetId] = {rmsDb: offset, peak: m.peak, suggestedLevel};
-          const peakLimited = Math.abs(m.peak - S.PEAK_CAP) <= 0.003;
-          check('normalised loudness ' + p.presetId + (peakLimited ? ' (peak-limited)' : ''), Math.abs(offset) <= 0.5 || peakLimited, {rmsDb: offset, peak: m.peak});
+        const A = await import(base + 'analysis.mjs');
+        const reference = (await (await fetch(base + 'tests/fixtures/legacy-reference.json')).json()).presets;
+        for (const p of LEGACY_PRESETS) {
+          const ref = reference[p.presetId], instrument = preset(p.presetId);
+          let worst = {note: 0, window: 0, centroid: 0};
+          for (const hz of ['110', '261.63', '659.26']) {
+            const f = await offline(2, {outputLimiter: false});
+            f.engine.scheduleInstrumentVoices([{voiceId: 'v', frequencyHz: Number(hz), onsetAudioSeconds: 0.1, releaseAudioSeconds: 1.1, dynamic: 0.14, instrument}], group);
+            const pcm = await f.render();
+            const db = (a, b) => 20 * Math.log10(Math.max(H.rms(pcm, a, b), 1e-9));
+            const n = 16384, P = A.powerSpectrum(pcm, Math.floor(0.25 * SR), n);
+            let num = 0, den = 0; for (let k = 2; k < n / 2; k++) { num += k * SR / n * P[k]; den += P[k]; }
+            const o = ref[hz];
+            worst.note = Math.max(worst.note, Math.abs(db(0.1, 1.1) - o.noteDb));
+            worst.window = Math.max(worst.window, Math.abs(db(0.1, 0.4) - o.earlyDb), o.lateDb > -60 ? Math.abs(db(0.7, 1.1) - o.lateDb) : 0);
+            worst.centroid = Math.max(worst.centroid, Math.abs(num / den / o.centroidHz - 1));
+          }
+          levels[p.presetId] = worst;
+          check('converted ' + p.presetId + ' matches the retired engine (note <= 0.5 dB, windows <= 0.75 dB, centroid <= 12 %)',
+            worst.note <= 0.5 && worst.window <= 0.75 && worst.centroid <= 0.12, worst);
         }
       }
       return {userAgent: navigator.userAgent, results, levels};
@@ -285,4 +307,4 @@ for (const engine of engines) {
   console.log('LEVELS ' + engine + ' ' + JSON.stringify(out.levels));
 }
 assert.equal(failed, 0, failed + ' XenSound PCM check(s) failed');
-console.log('XenSound native PCM verification passed in: ' + engines.join(', '));
+console.log('XenSound conversion and instrument-path PCM verification passed in: ' + engines.join(', '));

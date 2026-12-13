@@ -212,7 +212,11 @@ export function createHybridKernel() {
       this.busL = new Float64Array(4096); this.busR = new Float64Array(4096);
       this.slotL = new Float64Array(4096); this.slotR = new Float64Array(4096);
       this.drive.active = cfg.drive.amount > 0 || this.hasRoute(D.drive);
+      // Control values interpolate from the start to the end of each 16-sample block, sample j taking the
+      // value at its own time. Initialise the start (the voice's age) and the end of the first block, so
+      // envelopes and levels ramp from the first sample.
       this.control(true);
+      this.control(false);
     }
 
     beatAt(age) {
@@ -268,12 +272,22 @@ export function createHybridKernel() {
       } else if (s.mode === 3) {
         const p = s.pm, n = p.ops.length;
         slot.n = n; slot.over = p.oversample === 2 ? 2 : 1;
-        slot.ops = p.ops.map((o, i) => ({ratio: o.ratio, level: o.level, index: o.index, feedback: o.feedback, env: o.env, carrier: o.carrier,
-          phase: phase0(i), y1: 0, y2: 0, envPrev: 0, envNow: 0, gPrev: 0, gNow: 0}));
+        slot.ops = p.ops.map((o, i) => ({ratio: o.ratio, offset: o.offsetHz ?? 0, tau: o.tau ?? 0, level: o.level, index: o.index, feedback: o.feedback,
+          env: o.env, carrier: o.carrier, phase: phase0(i), y1: 0, y2: 0, envPrev: 0, envNow: 0, gPrev: 0, gNow: 0}));
         slot.matrix = p.matrix; slot.order = Int32Array.from(p.order);
         slot.outs = new Float64Array(n);
         slot.idxPrev = 1; slot.idxNow = 1;
         slot.dec = new Halfband();
+      } else if (s.mode === 4) {
+        // Sample source: the voice's zone (definition.mjs voiceConfig) read at f0 · mult / referenceHz.
+        const z = this.cfg.sample, t = z && tables.get(z.id);
+        if (!t) throw new Error('XenSound hybrid: sample ' + (z ? z.id : '(no zone)') + ' is not loaded.');
+        slot.data = t.data; slot.step = t.rate / (z.referenceHz * this.sr); slot.gain = z.gain;
+        slot.loop = !!z.loop; slot.ls = z.loop ? z.loop[0] : 0; slot.le = z.loop ? z.loop[1] : 0;
+        // A voice entered by a seek starts where an uninterrupted note at the onset pitch would be.
+        let pos = this.age * this.cfg.onsetHz * s.ratio * Math.pow(2, s.cents / 1200) * t.rate / z.referenceHz;
+        if (slot.loop && pos >= slot.le) pos = slot.ls + (pos - slot.le) % (slot.le - slot.ls);
+        slot.pos = pos;
       }
       return slot;
     }
@@ -383,7 +397,7 @@ export function createHybridKernel() {
           const base = f0 * s.multNow;
           for (let i = 0; i < s.n; i++) {
             const o = s.ops[i];
-            o.envPrev = o.envNow; o.envNow = envValue(o.env, t, this.rel);
+            o.envPrev = o.envNow; o.envNow = envValue(o.env, t, this.rel) * (o.tau > 0 ? Math.exp(-t / o.tau) : 1);
             o.gPrev = o.gNow; o.gNow = o.carrier ? o.level * taper(base * o.ratio, this.taperA, this.taperB) : 0;
             if (initial) { o.envPrev = o.envNow; o.gPrev = o.gNow; }
           }
@@ -440,7 +454,7 @@ export function createHybridKernel() {
         let p = s.phase[m];
         const mm = s.mMult[m], gl = s.mL[m] * ok, gr = s.mR[m] * ok;
         for (let j = 0; j < n; j++) {
-          const c = sub0 + j + 1, pos = s.posPrev + posStep * c, oe = s.oePrev + oeStep * c;
+          const c = sub0 + j, pos = s.posPrev + posStep * c, oe = s.oePrev + oeStep * c;
           const fp = pos * (frames - 1), fi = fp | 0, ff = fp - fi, f2 = fi + 1 < frames ? fi + 1 : fi;
           let v = 0;
           const o0 = fi * stride, o1 = f2 * stride;
@@ -470,12 +484,12 @@ export function createHybridKernel() {
         const a0 = s.ampPrev[k], aStep = (s.ampNow[k] - a0) / CONTROL, r = s.ratioNow[k], dk = s.decayK[k];
         let p = s.phase[k], lv = s.lv[k];
         if (a0 === 0 && aStep === 0) {
-          for (let j = 0; j < n; j++) { p += fb[i + j] * (s.multPrev + multStep * (sub0 + j + 1)) * r * inv; }
+          for (let j = 0; j < n; j++) { p += fb[i + j] * (s.multPrev + multStep * (sub0 + j)) * r * inv; }
           p -= Math.floor(p);
           if (dk !== 1) lv *= Math.pow(dk, n);
         } else {
           for (let j = 0; j < n; j++) {
-            const c = sub0 + j + 1;
+            const c = sub0 + j;
             out[i + j] += (a0 + aStep * c) * lv * sine(p);
             p += fb[i + j] * (s.multPrev + multStep * c) * r * inv;
             if (p >= 1) p -= Math.floor(p);
@@ -499,7 +513,7 @@ export function createHybridKernel() {
         const v = sine(p) * (o.envPrev + (o.envNow - o.envPrev) * c);
         o.y2 = o.y1; o.y1 = v; outs[k] = v;
         if (o.carrier) y += (o.gPrev + (o.gNow - o.gPrev) * c) * v;
-        let ph = o.phase + f * o.ratio * inv;
+        let ph = o.phase + (f * o.ratio + o.offset) * inv;
         ph -= Math.floor(ph);
         o.phase = ph;
       }
@@ -509,7 +523,7 @@ export function createHybridKernel() {
     renderPm(s, i, n, fb) {
       const out = this.slotL, multStep = (s.multNow - s.multPrev) / CONTROL, sub0 = this.sub, idxParam = this.indexParam;
       for (let j = 0; j < n; j++) {
-        const c = (sub0 + j + 1) / CONTROL, f = fb[i + j] * (s.multPrev + multStep * (sub0 + j + 1));
+        const c = (sub0 + j) / CONTROL, f = fb[i + j] * (s.multPrev + multStep * (sub0 + j));
         const scale = (s.idxPrev + (s.idxNow - s.idxPrev) * c) * idxParam;
         if (s.over === 2) {
           // 2× oversampled: two ticks at 2 fs, then the halfband decimator.
@@ -520,13 +534,30 @@ export function createHybridKernel() {
       }
     }
 
+    // Sample source: cubic Hermite (Catmull–Rom) interpolation, optional sustain loop [ls, le).
+    renderSample(s, i, n, fb) {
+      const out = this.slotL, data = s.data, len = data.length, multStep = (s.multNow - s.multPrev) / CONTROL, sub0 = this.sub;
+      const loop = s.loop, ls = s.ls, le = s.le, span = le - ls, g = s.gain;
+      const at = k => { if (loop && k >= le) k = ls + (k - le) % span; return k < 0 ? data[0] : k >= len ? 0 : data[k]; };
+      let p = s.pos;
+      for (let j = 0; j < n; j++) {
+        const jj = Math.floor(p), t = p - jj;
+        if (!loop && jj >= len - 1) { p = len; break; }
+        const y0 = at(jj - 1), y1 = at(jj), y2 = at(jj + 1), y3 = at(jj + 2);
+        out[i + j] += g * (y1 + 0.5 * t * (y2 - y0 + t * (2 * y0 - 5 * y1 + 4 * y2 - y3 + t * (3 * (y1 - y2) + y3 - y0))));
+        p += fb[i + j] * (s.multPrev + multStep * (sub0 + j)) * s.step;
+        if (loop && p >= le) p = ls + (p - le) % span;
+      }
+      s.pos = p;
+    }
+
     renderSub(i, n, fb) {
       const s = this.subOsc, t = s.table, L0 = t.levels[s.lvl], L1 = t.levels[s.lvl + 1 < t.levels.length ? s.lvl + 1 : s.lvl];
       const off = s.frame * t.frameStride, data = t.data, inv = this.inv / s.div, out = this.slotL, sub0 = this.sub;
       const step = (s.now - s.prev) / CONTROL;
       let p = s.phase;
       for (let j = 0; j < n; j++) {
-        const lv = (s.prev + step * (sub0 + j + 1)) * s.ok;
+        const lv = (s.prev + step * (sub0 + j)) * s.ok;
         let v = s.w * tableRead2(data, off + L0.offset, 0, 0, L0.size, p);
         if (s.w < 1) v += (1 - s.w) * tableRead2(data, off + L1.offset, 0, 0, L1.size, p);
         out[i + j] += lv * v;
@@ -546,7 +577,7 @@ export function createHybridKernel() {
           z.b0 = 0.99765 * z.b0 + v * 0.0990460; z.b1 = 0.96300 * z.b1 + v * 0.2965164; z.b2 = 0.57000 * z.b2 + v * 1.0526913;
           v = (z.b0 + z.b1 + z.b2 + v * 0.1848) * 0.25;
         }
-        out[i + j] += (z.lv0 + step * (sub0 + j + 1)) * v;
+        out[i + j] += (z.lv0 + step * (sub0 + j)) * v;
       }
       z.x = x;
     }
@@ -592,7 +623,8 @@ export function createHybridKernel() {
           for (let j = 0; j < m; j++) { SL[i + j] = 0; SR[i + j] = 0; }
           if (s.mode === 1) this.renderWavetable(s, i, m, fb);
           else if (s.mode === 2) this.renderAdditive(s, i, m, fb);
-          else this.renderPm(s, i, m, fb);
+          else if (s.mode === 3) this.renderPm(s, i, m, fb);
+          else this.renderSample(s, i, m, fb);
           if (s.mode === 1 && s.tiltG !== 0) {
             const A = s.tiltA, G = s.tiltG;
             let tl = s.tL, tr = s.tR;
@@ -606,7 +638,7 @@ export function createHybridKernel() {
           const stepL = (s.gL1 - s.gL0) / CONTROL, stepR = (s.gR1 - s.gR0) / CONTROL;
           const own = s.mode === 1 && stereo;   // stereo unison output
           for (let j = 0; j < m; j++) {
-            const c = c0 + j + 1, gl = s.gL0 + stepL * c, gr = s.gR0 + stepR * c;
+            const c = c0 + j, gl = s.gL0 + stepL * c, gr = s.gR0 + stepR * c;
             if (stereo) { L[i + j] += gl * SL[i + j]; R[i + j] += gr * (own ? SR[i + j] : SL[i + j]); }
             else L[i + j] += gl * SL[i + j];
           }
@@ -638,7 +670,12 @@ export function createHybridKernel() {
       const mult = (s.multPrev + s.multNow) / 2;
       if (s.mode === 1) for (let u = 0; u < s.unison; u++) { s.phase[u] = (s.phase[u] + sum * mult * s.mMult[u] * inv) % 1; }
       else if (s.mode === 2) for (let k = 0; k < s.n; k++) { s.phase[k] = (s.phase[k] + sum * mult * s.ratioNow[k] * inv) % 1; if (s.decayK[k] !== 1) s.lv[k] *= Math.pow(s.decayK[k], m); }
-      else for (let q = 0; q < s.n; q++) { const o = s.ops[q]; o.phase = (o.phase + sum * mult * o.ratio * inv) % 1; }
+      else if (s.mode === 3) for (let q = 0; q < s.n; q++) { const o = s.ops[q]; o.phase = (o.phase + (sum * mult * o.ratio + o.offset * m) * inv) % 1; }
+      else if (s.mode === 4) {
+        let p = s.pos + sum * mult * s.step;
+        if (s.loop && p >= s.le) p = s.ls + (p - s.le) % (s.le - s.ls);
+        s.pos = p;
+      }
     }
 
     // Filter, saturation, VCA and de-click, then write the host outputs.
@@ -650,7 +687,7 @@ export function createHybridKernel() {
         for (let j = 0; j < m; j++) {
           const x = L[i + j], v3 = x - s2, v1 = a1 * s1 + a2 * v3, v2 = s2 + a2 * s1 + a3 * v3;
           s1 = 2 * v1 - s1; s2 = 2 * v2 - s2;
-          L[i + j] = mode === 1 ? v2 : mode === 2 ? k * v1 : x - k * v1 - v2;
+          L[i + j] = mode === 1 ? v2 : mode === 2 ? k * v1 : mode === 3 ? x - k * v1 - v2 : x - k * v1;
         }
         F.s1L = s1; F.s2L = s2;
         if (stereo) {
@@ -658,7 +695,7 @@ export function createHybridKernel() {
           for (let j = 0; j < m; j++) {
             const x = R[i + j], v3 = x - s2, v1 = a1 * s1 + a2 * v3, v2 = s2 + a2 * s1 + a3 * v3;
             s1 = 2 * v1 - s1; s2 = 2 * v2 - s2;
-            R[i + j] = mode === 1 ? v2 : mode === 2 ? k * v1 : x - k * v1 - v2;
+            R[i + j] = mode === 1 ? v2 : mode === 2 ? k * v1 : mode === 3 ? x - k * v1 - v2 : x - k * v1;
           }
           F.s1R = s1; F.s2R = s2;
         }
@@ -672,7 +709,7 @@ export function createHybridKernel() {
         for (let ch = 0; ch < (stereo ? 2 : 1); ch++) {
           const B = ch ? R : L, os = ch ? Dr.osR : Dr.osL;
           for (let j = 0; j < m; j++) {
-            const amt = Dr.prev + step * (c0 + j + 1), g = 1 + 15 * amt, norm = 1 / Math.tanh(g), x = B[i + j];
+            const amt = Dr.prev + step * (c0 + j), g = 1 + 15 * amt, norm = 1 / Math.tanh(g), x = B[i + j];
             // Unity at amount 0 is exact through the crossfade: y = (1 − a)·x + a·tanh(g x)/tanh(g).
             if (Dr.over) {
               os.upsample(x);
@@ -685,7 +722,7 @@ export function createHybridKernel() {
       const g0 = this.gainPrev, gs = (this.gainNow - g0) / CONTROL;
       let dc = this.declick;
       for (let j = 0; j < m; j++) {
-        let g = g0 + gs * (c0 + j + 1);
+        let g = g0 + gs * (c0 + j);
         if (dc < 1) { dc += this.declickStep; if (dc > 1) dc = 1; g *= dc; }
         outL[i + j] = g * L[i + j];
         if (outR) outR[i + j] = g * (stereo ? R[i + j] : L[i + j]);

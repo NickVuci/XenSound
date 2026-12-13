@@ -1,0 +1,5 @@
+// Public entry point: the synthesis layer (additive, FM, PM, sample and hybrid engines, spectra,
+// dissonance, modulation, mixing, the factory bank). Importing it registers its engines with the shell.
+// Apps import XenSound only through index.mjs, instruments.mjs, synthesis.mjs, offline.mjs and
+// analysis.mjs; every other file is internal and may change without notice (tests/api.test.mjs).
+export * from './xensound/index.mjs';

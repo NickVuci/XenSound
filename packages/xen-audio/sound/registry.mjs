@@ -63,3 +63,16 @@ export function registerExpressionHandler(handler) {
 }
 
 export const getExpressionHandler = () => expressionHandler;
+
+let instanceAdapter = null;
+/**
+ * Register the instance adapter (D-049): fn(validatedInstance) -> the instance the engine plays. The
+ * synthesis layer uses it to play instruments of retired definitions through the hybrid engine.
+ */
+export function registerInstanceAdapter(fn) {
+  if (typeof fn !== 'function') throw new TypeError('registerInstanceAdapter needs a function.');
+  if (instanceAdapter && instanceAdapter !== fn) throw new Error('An instance adapter is already registered.');
+  instanceAdapter = fn;
+  return fn;
+}
+export const getInstanceAdapter = () => instanceAdapter;

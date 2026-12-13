@@ -3,7 +3,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createXenAudioEngine} from '../index.mjs';
-import {instantiate, getPreset, editInstance} from '../sound/index.mjs';
+import {instantiate, editInstance} from '../sound/index.mjs';
+import './support/subtractive-engine.mjs';
+import {LEGACY_TEST_PRESETS} from './support/legacy-test-presets.mjs';
+const getPreset = id => LEGACY_TEST_PRESETS.find(p => p.presetId === id) ?? (() => { throw new RangeError('Unknown preset ' + id); })();
 
 function fixture({maxVoices = 64, budget = 512, state = 'running'} = {}) {
   let failOn = null, resume;

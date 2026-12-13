@@ -1,6 +1,6 @@
 // XenSound Studio — xs.hybrid@1 DSP core: definition, validation, kernel acceptance gates measured on
 // the host-independent PCM harness (the same kernel source runs in the AudioWorklet; the browser
-// equivalence check is tests/render-hybrid.mjs). Gates: docs/xensound/XENSOUND_STUDIO_ACCEPTANCE.md.
+// equivalence check is tests/render-hybrid.mjs). Gates: docs/history/XENSOUND_STUDIO_ACCEPTANCE.md.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as S from '../sound/index.mjs';
@@ -42,10 +42,12 @@ test('validation: routes are bounded (16, known source/destination, amount withi
   assert.equal(HYBRID_LIMITS.routes, 16);
 });
 
-test('validation: additive spectra ≤ 32 partials, ratio ≤ 64; custom table needs a cycle; a patch needs a source', () => {
-  const many = {format: 'xs-spectrum-1', partials: Array.from({length: 33}, (_, i) => ({ratio: i + 1, amplitude: 1}))};
-  assert.throws(() => validateHybridSpectrum(many), /at most 32/);
-  assert.throws(() => values({'a.spectrum': {format: 'xs-spectrum-1', partials: [{ratio: 65, amplitude: 1}]}}), /above 64/);
+test('validation: additive spectra ≤ 256 partials, ratios to 1024; custom table needs a cycle; a patch needs a source', () => {
+  const spectrum = n => ({format: 'xs-spectrum-1', partials: Array.from({length: n}, (_, i) => ({ratio: i + 1, amplitude: 1 / (i + 1)}))});
+  assert.equal(validateHybridSpectrum(spectrum(256)).partials.length, 256);
+  assert.throws(() => validateHybridSpectrum(spectrum(257)), /256/);
+  assert.doesNotThrow(() => values({'a.mode': 'additive', 'a.spectrum': {format: 'xs-spectrum-1', partials: [{ratio: 1, amplitude: 1}, {ratio: 900, amplitude: 0.1}]}}));
+  assert.ok(hybridCost(values({'a.mode': 'additive', 'a.spectrum': spectrum(256)})) > hybridCost(values({'a.mode': 'additive', 'a.spectrum': spectrum(32)})));
   assert.throws(() => checkHybrid(values({'a.table': 'custom'})), /custom wavetable/);
   assert.throws(() => checkHybrid(values({'a.mode': 'off'})), /no sound source/);
   assert.doesNotThrow(() => checkHybrid(values({'a.mode': 'off', 'noise.level': 0.2})));
@@ -249,20 +251,23 @@ test('sample and hold: the step sequence is a function of the seed and the step 
 });
 
 // ---- Factory bank -------------------------------------------------------------------------------------
-test('bank: Init + 12 reference + 80 originals with the brief\'s family counts, stable unique IDs and complete metadata', async () => {
+test('bank: Init + 12 reference + 80 originals + 21 Classic and Spectral, stable unique IDs and complete metadata', async () => {
   const {HYBRID_BANK, FAMILIES} = await import('../xensound/hybrid/bank.mjs');
+  const {registerReferenceTone} = await import('../xensound/assets.mjs');
+  await registerReferenceTone();   // xs.sample-reference plays the generated reference tone
   const {BANK_CALIBRATION} = await import('../xensound/hybrid/bank-calibration.mjs');
   const count = f => HYBRID_BANK.filter(e => e.family === f).length;
-  assert.deepEqual(FAMILIES.map(count), [12, 10, 10, 10, 12, 10, 8, 8, 12, 1]);
-  assert.equal(HYBRID_BANK.length, 93);
-  assert.equal(new Set(HYBRID_BANK.map(e => e.preset.presetId)).size, 93);
+  assert.deepEqual(FAMILIES.map(count), [12, 10, 10, 10, 12, 10, 8, 8, 12, 14, 7, 1]);
+  assert.equal(HYBRID_BANK.length, 114);
+  assert.equal(new Set(HYBRID_BANK.map(e => e.preset.presetId)).size, 114);
   assert.deepEqual(HYBRID_BANK.filter(e => e.family === 'Reference').map(e => e.preset.name), ['Pure Interval', 'Satin Sub', 'Copper Pluck', 'Paper Tines',
     'Chorus Reed', 'Vowel Glass', 'Velvet Choir', 'Chrome Bell', 'Pulse Ribbon', '22edo Lantern', 'Ratio Loom', 'Tritave Glass']);
   const xen = HYBRID_BANK.filter(e => e.family === 'Xen reference').map(e => e.preset.tags);
   assert.deepEqual([xen.filter(t => t.includes('22edo') && t.includes('MOS')).length, xen.filter(t => t.includes('JI')).length, xen.filter(t => t.includes('13edt')).length], [4, 4, 4]);
   for (const e of HYBRID_BANK) {
     const id = e.preset.presetId, v = e.preset.values;
-    assert.match(id, /^xss\.[a-z0-9-]+$/);
+    // Factory IDs are never reused: xss.* for XenSound Studio patches, xs.* kept for the converted classics.
+    assert.match(id, ['Classic', 'Spectral'].includes(e.family) ? /^xs\.[a-z0-9-]+$/ : /^xss\.[a-z0-9-]+$/);
     assert.ok(e.preset.description.length > 20, id);
     assert.equal(v.macros.length, 4);
     if (id !== 'xss.init') for (const m of ['macro1', 'macro2', 'macro3', 'macro4'])

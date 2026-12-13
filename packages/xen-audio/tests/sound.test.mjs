@@ -8,6 +8,9 @@ import {
   shape, adsValue, releaseValue, envelopeValue, planEnvelope, planRelease, envelopeFrom,
   pulseCoefficients, harmonicCoefficients, waveTable, MAX_HARMONICS
 } from '../sound/index.mjs';
+import {LEGACY_TEST_PRESETS} from './support/legacy-test-presets.mjs';
+// The retired subtractive presets stay valid data in the core xs.subtractive definition (D-049).
+const legacyPreset = id => LEGACY_TEST_PRESETS.find(p => p.presetId === id);
 
 test('parameter specifications validate units, ranges and defaults; values are rejected, not clamped', () => {
   assert.throws(() => defineParameter({path: 'Bad', label: 'x', unit: 'gain', range: [0, 1], default: 0}), /path/);
@@ -39,7 +42,7 @@ test('definitions are unique, versioned and contain no MIDI, key or tuning assum
 });
 
 test('instances embed a complete resolved snapshot; edits are copy-on-write; unknown paths rejected', () => {
-  const preset = getPreset('xs.brass');
+  const preset = legacyPreset('xs.brass');
   const a = instantiate(preset, {instanceId: 'brass-1'});
   assert.equal(Object.keys(a.values).length, SUBTRACTIVE.parameters.length);
   assert.deepEqual(a.presetOrigin, {presetId: 'xs.brass'});
@@ -59,19 +62,15 @@ test('instances embed a complete resolved snapshot; edits are copy-on-write; unk
   assert.equal(a.values['amp.release'], 0.15);
 });
 
-test('built-in presets validate: ten presets plus the neutral reference sine (plan B.05.2 criterion 6)', () => {
-  assert.equal(BUILTIN_PRESETS.length, 11);
-  assert.equal(new Set(BUILTIN_PRESETS.map(p => p.presetId)).size, 11);
-  assert.equal(BUILTIN_PRESETS.filter(p => p.presetId !== DEFAULT_PRESET_ID).length, 10);
+test('built-in presets: the neutral reference sine on the plain oscillator path (the other ten are hybrid patches, D-049)', () => {
+  assert.deepEqual(BUILTIN_PRESETS.map(p => p.presetId), [DEFAULT_PRESET_ID]);
   const ref = getPreset(DEFAULT_PRESET_ID);
   assert.equal(ref.definition.id, BASIC_OSCILLATOR.definitionId);
   assert.deepEqual(ref.values, {'osc.wave': 'sine', 'output.level': 1});
-  for (const name of ['Reference sine', 'Soft sine', 'Triangle', 'Reed', 'Organ', 'Pluck', 'Bass', 'Brass', 'Strings', 'Soft pad', 'Lead'])
-    assert.ok(BUILTIN_PRESETS.some(p => p.name === name), name);
-  for (const p of BUILTIN_PRESETS) {
-    const i = instantiate(p, {instanceId: 'x'});
-    assert.ok(costPerVoice(getDefinition(i.definition.id, i.definition.version), i.values) >= 1);
-  }
+  assert.equal(costPerVoice(BASIC_OSCILLATOR, ref.values), 1);
+  assert.throws(() => getPreset('xs.brass'), /Unknown preset/);
+  for (const name of ['Soft sine', 'Triangle', 'Reed', 'Organ', 'Pluck', 'Bass', 'Brass', 'Strings', 'Soft pad', 'Lead'])
+    assert.ok(LEGACY_TEST_PRESETS.some(p => p.name === name), name + ' stays valid xs.subtractive data');
 });
 
 test('envelope shapes are monotone with exact endpoints; c = 0 is linear', () => {
@@ -146,7 +145,8 @@ test('tails and costs follow the definitions', () => {
   const ref = instantiate(getPreset('xs.reference-sine'), {instanceId: 'r'});
   assert.equal(tailSecondsFor(BASIC_OSCILLATOR, ref.values), 0.07);
   assert.equal(costPerVoice(BASIC_OSCILLATOR, ref.values), 1);
-  const strings = instantiate(getPreset('xs.strings'), {instanceId: 's'});
-  assert.equal(tailSecondsFor(SUBTRACTIVE, strings.values), 0.45);
-  assert.ok(costPerVoice(SUBTRACTIVE, strings.values) > costPerVoice(SUBTRACTIVE, resolveValues(SUBTRACTIVE, {})));
+  // Without the synthesis layer, a retired definition has no engine and says where it plays.
+  const strings = instantiate(legacyPreset('xs.strings'), {instanceId: 's'});
+  assert.throws(() => costPerVoice(SUBTRACTIVE, strings.values), /import synthesis\.mjs/);
+  assert.throws(() => tailSecondsFor(SUBTRACTIVE, strings.values), /import synthesis\.mjs/);
 });

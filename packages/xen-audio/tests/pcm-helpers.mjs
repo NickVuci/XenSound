@@ -2,17 +2,25 @@
 export const SR = 48000;
 
 import {offlineAdapter} from '../offline-context.mjs';
+import {limiterLatencyFrames, checkLimiterOptions} from '../limiter.mjs';
 export {offlineAdapter};
 
+// The engine renders through its whole output chain, the look-ahead limiter included. The limiter is
+// a pure delay below its threshold, so the context renders `delay` extra frames and render() returns
+// the PCM from `delay` on: every time and level assertion applies to the real output, aligned.
 export async function offline(createXenAudioEngine, seconds, {clock, ...options} = {}) {
-  const ctx = new OfflineAudioContext(1, Math.ceil(SR * seconds), SR);
+  const limiter = checkLimiterOptions(options.outputLimiter);
+  const delay = limiter && typeof AudioWorkletNode === 'function' ? limiterLatencyFrames(limiter, SR) : 0;
+  const length = Math.ceil(SR * seconds);
+  const ctx = new OfflineAudioContext(1, length + delay, SR);
   const errors = [], adapter = offlineAdapter(ctx);
   // Control scheduling time before rendering in browsers without OfflineAudioContext.suspend().
   if (clock) Object.defineProperty(adapter, 'currentTime', {get: clock});
   const engine = createXenAudioEngine({createContext: () => adapter, onError: e => errors.push(String(e)), maxVoices: 4096, budget: 1e6, ...options});
   await engine.prepare();
+  const shift = engine.getStatus().outputStage === 'limiter' ? delay : 0;
   return {engine, ctx, errors, async render() {
-    const pcm = (await ctx.startRendering()).getChannelData(0);
+    const pcm = (await ctx.startRendering()).getChannelData(0).slice(shift, shift + length);
     if (errors.length) throw Error(errors.join('; '));
     if (!pcm.every(Number.isFinite)) throw Error('nonfinite PCM');
     return pcm;

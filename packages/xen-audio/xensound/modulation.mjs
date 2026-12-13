@@ -20,7 +20,7 @@
 //   log     v = v0 (v1/v0)^u                         (positive quantities)
 //   step    v = v0 until t1
 // Before the first knot the first value holds; after the last knot the last value holds.
-import {registerExpressionHandler} from '../sound/registry.mjs';
+import {registerExpressionHandler, findEngine} from '../sound/registry.mjs';
 import {envelopeValue, planEnvelope} from '../sound/envelope.mjs';
 import {seededRandom} from './optimise.mjs';
 
@@ -29,12 +29,15 @@ export const LANE_LIMITS = freeze({knots: 4096, modulators: 16, randomSteps: 163
 export const TIME_BASES = freeze(['event', 'absolute', 'rhythmic']);
 export const LAWS = freeze(['linear', 'db', 'log', 'step']);
 
-/** Targets each engine exposes, their unit, the law lanes use, and validity ranges for lane values. */
+/**
+ * Expression targets: unit, the law lanes use, and validity ranges for lane values. Which targets an
+ * instrument accepts is declared by its engine (`targets`, D-049); 'amp.level' is provided by the shell.
+ */
 export const TARGETS = freeze({
-  'amp.level': freeze({unit: 'db', law: 'db', range: [-120, 24], engines: ['subtractive', 'xs-additive', 'xs-fm', 'xs-pm', 'xs-sample', 'xs-hybrid']}),
-  'pitch.offset': freeze({unit: 'cents', law: 'linear', range: [-1200, 1200], engines: ['subtractive', 'xs-additive', 'xs-fm', 'xs-pm', 'xs-sample', 'xs-hybrid']}),
-  'filter.cutoff': freeze({unit: 'cents', law: 'linear', range: [-9600, 9600], engines: ['subtractive', 'xs-hybrid']}),
-  'fm.index': freeze({unit: 'factor', law: 'linear', range: [-1, 8], engines: ['xs-fm', 'xs-pm', 'xs-hybrid']})
+  'amp.level': freeze({unit: 'db', law: 'db', range: [-120, 24]}),
+  'pitch.offset': freeze({unit: 'cents', law: 'linear', range: [-1200, 1200]}),
+  'filter.cutoff': freeze({unit: 'cents', law: 'linear', range: [-9600, 9600]}),
+  'fm.index': freeze({unit: 'factor', law: 'linear', range: [-1, 8]})
 });
 
 function fail(message) { throw new RangeError('Expression: ' + message); }
@@ -144,10 +147,22 @@ export function validateModulator(m, i) {
   return freeze({...base, envelope: freeze(env)});
 }
 
+const RETIRED = ['xs.subtractive', 'xs.additive', 'xs.fm', 'xs.pm', 'xs.sample'];   // played by the hybrid engine (D-049)
+/**
+ * The expression targets an instrument definition accepts: 'amp.level' (the shell) plus the targets its
+ * engine declares. Retired definitions play on the hybrid engine; a definition without an engine (the
+ * plain oscillator) accepts none.
+ */
+export function expressionTargets(definition) {
+  const engine = findEngine(definition.engine) ?? (RETIRED.includes(definition.definitionId) ? findEngine('xs-hybrid') : null);
+  return engine ? Object.freeze(['amp.level', ...(engine.targets ?? [])]) : Object.freeze([]);
+}
+
 /** Validate an expression against an engine: every target must be exposed by that engine. */
 export function validateExpression(definition, values, expression) {
   const out = {};
-  const supports = path => TARGETS[path]?.engines.includes(definition.engine);
+  const declared = expressionTargets(definition);
+  const supports = path => path in TARGETS && declared.includes(path);
   if (expression.automation !== undefined) {
     if (!expression.automation || typeof expression.automation !== 'object') fail('automation must be an object of lanes.');
     const lanes = {};
