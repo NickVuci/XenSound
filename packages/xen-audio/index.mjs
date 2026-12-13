@@ -696,7 +696,7 @@ export function createXenAudioEngine({
     // An engine with an `insert` hook (per-instance effects, XenSound Studio) places a shared node
     // between the voice gate and its route; release() counts the voice out when it has ended.
     const insert = registered?.insert ? registered.insert({context, resources: resourcesFor(context), values, instanceId, destination, timing,
-      group, revision: voiceRevision, reserve: reserveAudioCost}) : null;
+      at, group, revision: voiceRevision, reserve: reserveAudioCost}) : null;
     if (insert) destination = insert.node;
     if (inputForVoice) {
       try { destination = inputForVoice(destination); }

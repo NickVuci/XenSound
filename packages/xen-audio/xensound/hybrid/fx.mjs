@@ -7,8 +7,12 @@
 //   drive    WaveShaper tanh curve (normalised to unity small-signal gain), 4× oversampling.
 //   chorus   two modulated delay lines (15 / 21 ms) with quadrature LFOs, left and right.
 //   delay    stereo delay with damping in the loop and ping-pong cross-feedback (loop gain ≤ 0.9).
-//            Synced times use the tempo at the voice that builds the rack (the tempo at the start of
-//            the pass): a rack does not follow tempo ramps inside a pass (documented limitation).
+//            Synced times follow the tempo map (G-1.4): the delay time is automated along the voices'
+//            beat clocks (linear between the middles of the clock's segments), so it is the same
+//            curve whenever the rack is built, and export and playback agree. Echoes glide in pitch
+//            while the tempo ramps. Voices without a beat clock use their fallback tempo. Each voice
+//            brings its own clock samples: racks agree exactly where the samples coincide, otherwise
+//            within the clock's 0.1 s tempo sampling (a shared tempo table, audit G-2.3, removes this).
 //   reverb   ConvolverNode with a seeded, decorrelated stereo impulse: exponential decay to −60 dB
 //            at `size` seconds, high frequencies decaying faster with `damping`, after `preDelay`.
 //   trim     output gain (loudness calibration of the patch).
@@ -58,6 +62,35 @@ export function delaySeconds(v, bpm) {
   const t = v['fx.delay.sync'] === 'off' ? v['fx.delay.time'] : DELAY_BEATS[v['fx.delay.sync']] * 60 / bpm;
   return Math.min(4, Math.max(0.001, t));
 }
+/** Time for a delay of `t` seconds with the patch's feedback to fall to −60 dB. */
+export const delayTail = (v, t) => { const fb = v['fx.delay.feedback']; return fb > 0 ? t * (1 + Math.log(1e-3) / Math.log(fb)) : t; };
+
+/**
+ * Synced delay times along a voice's beat clock (G-1.4): {offset, points}, points being
+ * [audio seconds, delay seconds] at the middle of each clock segment, where that segment's tempo
+ * holds. offset = audio time − project time for the voice (at = the audio time its sound starts).
+ * Null for an unsynced or inactive delay, or without a beat clock (the fallback tempo then applies).
+ */
+export function delayPlan(v, timing, at) {
+  const beats = timing?.beats;
+  if (!stage.delay(v) || v['fx.delay.sync'] === 'off' || !beats || beats.t.length < 2 || !Number.isFinite(at)) return null;
+  const offset = at - timing.projectSeconds - (timing.age ?? 0), points = [];
+  for (let i = 0; i + 1 < beats.t.length; i++) {
+    const db = beats.b[i + 1] - beats.b[i], dt = beats.t[i + 1] - beats.t[i];
+    if (db > 0) points.push([(beats.t[i] + beats.t[i + 1]) / 2 + offset, delaySeconds(v, 60 * db / dt)]);
+  }
+  return points.length ? {offset, points} : null;
+}
+
+/** The plan's delay time at audio time t: linear between points, held before the first and after the last. */
+export function delayAt(points, t) {
+  if (t <= points[0][0]) return points[0][1];
+  for (let i = 1; i < points.length; i++) {
+    const [t1, d1] = points[i];
+    if (t <= t1) { const [t0, d0] = points[i - 1]; return d0 + (d1 - d0) * (t - t0) / (t1 - t0); }
+  }
+  return points[points.length - 1][1];
+}
 
 /** Seeded stereo reverb impulse: [left, right] Float32Arrays. Pure. */
 export function stereoImpulse(sampleRate, size, damping, preDelay, seed = 'xs-hybrid-reverb') {
@@ -104,9 +137,13 @@ function driveCurve(amount) {
   return curve;
 }
 
-/** Build a rack on `context` into `destination`. Returns {input, nodes, sources, gate, tail}. */
-export function buildRack(context, v, destination, {bpm = 120} = {}) {
-  const nodes = [], sources = [];
+/**
+ * Build a rack on `context` into `destination`. Returns {input, nodes, sources, gate, tail, delayParams}.
+ * delayTime (seconds) overrides the synced or fixed time; tailDelay is the longest delay time the
+ * rack will use, for its tail.
+ */
+export function buildRack(context, v, destination, {bpm = 120, delayTime, tailDelay} = {}) {
+  const nodes = [], sources = [], delayParams = [];
   const make = n => { nodes.push(n); return n; };
   const stereo = n => { n.channelCount = 2; n.channelCountMode = 'explicit'; n.channelInterpretation = 'speakers'; return n; };
   const input = stereo(make(context.createGain())), gate = make(context.createGain());
@@ -141,12 +178,13 @@ export function buildRack(context, v, destination, {bpm = 120} = {}) {
       tail = Math.max(tail, 0.05);
     });
     if (stage.delay(v)) dryWet(v['fx.delay.mix'], (from, wet) => {
-      const t = delaySeconds(v, bpm), fb = v['fx.delay.feedback'], pp = v['fx.delay.pingPong'];
+      const t = delayTime ?? delaySeconds(v, bpm), fb = v['fx.delay.feedback'], pp = v['fx.delay.pingPong'];
       const split = make(context.createChannelSplitter(2)), merge = make(context.createChannelMerger(2));
       from.connect(split);
       const lines = [0, 1].map(ch => {
         const d = make(context.createDelay(4.1)), damp = make(context.createBiquadFilter());
         d.delayTime.value = t; damp.type = 'lowpass'; damp.frequency.value = v['fx.delay.damping'];
+        delayParams.push(d.delayTime);
         split.connect(d, ch); d.connect(damp); damp.connect(merge, 0, ch);
         return {d, damp};
       });
@@ -158,7 +196,7 @@ export function buildRack(context, v, destination, {bpm = 120} = {}) {
         lines[a].damp.connect(k); k.connect(lines[b].d);
       }
       merge.connect(wet);
-      tail = Math.max(tail, fb > 0 ? t * (1 + Math.log(1e-3) / Math.log(fb)) : t);
+      tail = Math.max(tail, delayTail(v, Math.max(t, tailDelay ?? 0)));
     });
     if (stage.reverb(v)) dryWet(v['fx.reverb.mix'], (from, wet) => {
       const conv = make(context.createConvolver());
@@ -170,7 +208,7 @@ export function buildRack(context, v, destination, {bpm = 120} = {}) {
     const trim = make(context.createGain());
     trim.gain.value = v['fx.trim'];
     node.connect(trim); trim.connect(gate); gate.connect(destination);
-    return {input, nodes, sources, gate, tail};
+    return {input, nodes, sources, gate, tail, delayParams};
   } catch (error) {
     for (const s of sources) { try { s.stop(); } catch {} }
     for (const n of nodes) { try { n.disconnect(); } catch {} }
@@ -213,15 +251,20 @@ export function pendingFxCost(resources, values, instanceId, destination) {
  * The engine's `insert` hook: {node, release()} where node is what the voice's gate connects to and
  * release() counts the voice out when it has ended (the shell calls it once).
  */
-export function insertFx({context, resources, values, instanceId, destination, timing, group, revision, reserve}) {
+export function insertFx({context, resources, values, instanceId, destination, timing, at, group, revision, reserve}) {
   if (!fxActive(values)) return {node: destination, release() {}};
   const r = registry(resources);
   const key = rackKey(r, values, instanceId, destination);
   let rack = r.racks.get(key);
+  const plan = delayPlan(values, timing, at);
   if (!rack) {
     const release = reserve ? reserve(fxCost(values), 'racks') : () => {};
     let built;
-    try { built = buildRack(context, values, destination, {bpm: tempoAt(timing)}); }
+    try {
+      built = buildRack(context, values, destination, plan
+        ? {delayTime: delayAt(plan.points, context.currentTime), tailDelay: Math.max(...plan.points.map(p => p[1]))}
+        : {bpm: tempoAt(timing)});
+    }
     catch (error) { release(); throw error; }
     let retired = false, idle = null;
     // The groups and revisions whose voices used the rack since it last went idle (a rack waiting for
@@ -255,9 +298,33 @@ export function insertFx({context, resources, values, instanceId, destination, t
         timer(now + FX_RELEASE + 0.02, destroy);
       },
       voiceIn() { this.voices++; if (idle) { idle(); idle = null; } },
+      // Synced delay along the tempo map: the same piecewise-linear curve from now on, whenever the
+      // rack was built. A later voice extends it past what is scheduled; a new project-to-audio
+      // mapping (a seek that reuses the rack) restarts it from now.
+      follow(next) {
+        if (!next || !built.delayParams.length) return;
+        const now = context.currentTime;
+        if (this.plan === null || Math.abs(next.offset - this.plan.offset) > 1e-6) {
+          const value = delayAt(next.points, now);
+          for (const p of built.delayParams) {
+            if (this.plan !== null) { if (p.cancelAndHoldAtTime) p.cancelAndHoldAtTime(now); else p.cancelScheduledValues(now); }
+            p.setValueAtTime(value, now);
+          }
+          this.plan = {offset: next.offset, until: now};
+        }
+        let longest = 0;
+        for (const [t, d] of next.points) {
+          if (t <= this.plan.until) continue;
+          for (const p of built.delayParams) p.linearRampToValueAtTime(d, t);
+          this.plan.until = t;
+          longest = Math.max(longest, d);
+        }
+        this.tail = Math.max(this.tail, delayTail(values, longest));
+      },
+      plan: null,
       voiceOut() {
         if (--this.voices > 0 || retired) return;
-        const at = context.currentTime + built.tail + 0.05;
+        const at = context.currentTime + this.tail + 0.05;
         let cancelled = false;
         idle = () => { cancelled = true; };
         timer(at, () => { if (!cancelled && this.voices === 0) this.retire(false); });
@@ -265,6 +332,7 @@ export function insertFx({context, resources, values, instanceId, destination, t
     r.racks.set(key, rack);
   }
   rack.own(group, revision);
+  rack.follow(plan);
   rack.voiceIn();
   let out = false;
   return {node: rack.input, release() { if (!out) { out = true; rack.voiceOut(); } }};

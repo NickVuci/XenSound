@@ -23,6 +23,12 @@ From the 2026-12-13 audio performance audit (`docs/audit-2026-12-13`, branch `au
 - **Reverb impulse cache** (G-2.1): one impulse per context and (size, damping, pre-delay), shared by
   racks and rebuilds (up to 16 per context).
 - `npm test` runs the package tests on Windows too (G-1.5).
+- **Synced delays follow the tempo map** (G-1.4). An effects rack's tempo-synced delay time is now
+  automated along the voices' beat clocks instead of being fixed at the tempo when the rack was built,
+  so export and playback agree on tempo ramps (chunked vs upfront export: max difference 4 × 10⁻⁵, was
+  0.09). Echoes glide in pitch while the tempo ramps. Racks agree exactly where their voices' clock
+  samples coincide, otherwise within the clock's 0.1 s tempo sampling. The engine's `insert` hook
+  now also receives `at`, the audio time the voice starts.
 
 ## 0.2.0 — 2026-12-12: foundation hardening
 

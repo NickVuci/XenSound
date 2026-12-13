@@ -69,6 +69,18 @@ async function run(engine) {
           {maxDiff: d, levelDb: 20 * Math.log10(ratio)});
       }
       {
+        // G-1.4: a synced delay on a tempo ramp (80 bpm + 4 bpm/s), notes 3 s apart so the rack goes
+        // idle and chunked export rebuilds it. The delay follows the tempo map, so the two agree.
+        const base = X.HYBRID_BANK.find(e => !hasFx(e)).preset.values;
+        const echo = instantiate({definition: {id: 'xs.hybrid', version: 1}, values: {...base, 'fx.delay.mix': 0.5, 'fx.delay.sync': '1/2', 'fx.delay.feedback': 0}}, {instanceId: 'echo'});
+        const seconds = 23, t = Array.from({length: seconds * 10 + 31}, (_, i) => i / 10), beats = {t, b: t.map(x => (80 * x + 2 * x * x) / 60)};
+        const events = Array.from({length: 7}, (_, i) => ({voiceId: 'd' + i, onsetAudioSeconds: 0.2 + 3 * i, releaseAudioSeconds: 0.5 + 3 * i,
+          frequencyHz: 330, dynamic: 0.14, instrument: echo, timing: {age: 0, projectSeconds: 0.2 + 3 * i, beats}}));
+        const up = await render(events, seconds, false), ch = await render(events, seconds, true);
+        const d = maxDiff(up.channels[0], ch.channels[0]);
+        check('synced delay on a tempo ramp: chunked (racks rebuilt after gaps) = upfront (<= 1e-4)', d <= 1e-4 && rms(up.channels[0]) > 1e-3, {maxDiff: d, rms: rms(up.channels[0])});
+      }
+      {
         const events = song(dry, 20);
         const r = await renderOffline({seconds: 2, schedule: engine => engine.prepareInstruments(dry), scheduleWindow: (from, to, engine) => engine.scheduleInstrumentVoices(eventsInWindow(events, from, to), {groupId: 'g'}),
           engineOptions: {}, chunkSeconds: 0.5}).catch(e => e);

@@ -196,3 +196,59 @@ test('load meter: underruns per minute and clock ratio from playbackStats, unsup
     if (performance) Object.defineProperty(globalThis, 'performance', performance);
   }
 });
+
+// ---- G-1.4: synced delays follow the tempo map ------------------------------------------------
+const echo = {'fx.delay.mix': 0.3, 'fx.delay.sync': '1/2', 'fx.delay.feedback': 0.3};
+// A linear tempo ramp, 80 bpm + 4 bpm per second, as a beat clock sampled every 0.1 s (XenStudio's beatClock).
+const beatsAt = t => (80 * t + 2 * t * t) / 60;
+const clock = (from, seconds) => { const t = Array.from({length: seconds * 10 + 1}, (_, i) => from + i / 10); return {t, b: t.map(beatsAt)}; };
+// Project time = audio time here: a voice at audio onset x has projectSeconds x and age 0.
+const timed = (id, instrument, onset) => ev(id, instrument, {onsetAudioSeconds: onset, releaseAudioSeconds: onset + 0.5,
+  timing: {age: 0, projectSeconds: onset, beats: clock(onset, 10)}});
+function curveAt(events, t) {   // a set followed by linear ramps
+  let [, v, t0] = events.find(e => e[0] === 'set');
+  for (const [kind, value, time] of events) {
+    if (kind !== 'lin' || time <= t0) continue;
+    if (t <= time) return v + (value - v) * (t - t0) / (time - t0);
+    v = value; t0 = time;
+  }
+  return v;
+}
+const delayEvents = f => f.nodes.filter(n => n.kind === 'delay').map(n => n.delayTime.events);
+
+test('synced delay time follows the tempo ramp (G-1.4)', async () => {
+  const f = fixture(); await f.audio.prepare();
+  f.audio.scheduleInstrumentVoices([timed('a', make('a', echo), 11)], {groupId: 't'});
+  const [left, right] = delayEvents(f);
+  assert.deepEqual(left, right);
+  assert.deepEqual(left[0].slice(0, 1), ['set']);
+  for (const t of [11.05, 14.55, 20.95]) {
+    const bpm = 80 + 4 * t;   // the clock's segment tempo at its middle (exact for a linear ramp)
+    assert.ok(Math.abs(curveAt(left, t) - 0.5 * 60 / bpm) < 1e-12, t + ': ' + curveAt(left, t) + ' vs ' + 30 / bpm);
+  }
+  assert.ok(curveAt(left, 21.5) < curveAt(left, 11.5), 'faster tempo, shorter echo');
+});
+
+test('the delay curve is the same whenever the rack is built: export and playback agree (G-1.4)', async () => {
+  // Upfront export: the rack exists from t = 10 for the whole song. Chunked export and playback: the
+  // rack is built (again) later, when a voice is scheduled at t = 13.
+  const early = fixture(); await early.audio.prepare();
+  early.audio.scheduleInstrumentVoices([timed('a', make('a', echo), 11), timed('b', make('a', echo), 14)], {groupId: 't'});
+  const late = fixture(); await late.audio.prepare();
+  late.ctx.currentTime = 13;
+  late.audio.scheduleInstrumentVoices([timed('b', make('a', echo), 14)], {groupId: 't'});
+  const [a] = delayEvents(early), [b] = delayEvents(late);
+  // From the middle of the late voice's first clock segment on (before it, that voice is not sounding
+  // yet and the late rack holds its first value). The clocks share knots here, so the curves are equal.
+  for (let t = 14.05; t <= 24; t += 0.037) assert.ok(Math.abs(curveAt(a, t) - curveAt(b, t)) < 1e-12, 'at ' + t);
+  // The later voice extended the early rack's curve beyond its first voice's clock.
+  assert.ok(Math.abs(curveAt(a, 23.5) - 30 / (80 + 4 * 23.5)) < 1e-3);
+});
+
+test('a voice without a beat clock keeps a fixed delay time (fallback tempo)', async () => {
+  const f = fixture(); await f.audio.prepare();
+  f.audio.scheduleInstrumentVoices([ev('a', make('a', echo), {timing: {age: 0, projectSeconds: 11, bpm: 90}})], {groupId: 't'});
+  const [events] = delayEvents(f);
+  assert.deepEqual(events, []);
+  assert.equal(f.nodes.find(n => n.kind === 'delay').delayTime.value, 30 / 90);
+});
