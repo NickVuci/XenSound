@@ -1,0 +1,112 @@
+// Device calibration probe (audit 2026-12-13, G-0.5). The OVE budget (512) was never tied to a device:
+// live capacity differs by machine, browser and session (F-02). This probe measures it on the device in
+// a few seconds, muted:
+//   1. offline: the render cost of the probe voice on this device (µs of CPU per voice-second);
+//   2. live: a muted AudioContext and the real engine; held light voices are added in doubling steps
+//      (8, 16, 32 …) and each step watches the audio clock against the wall clock and, where the
+//      browser has it, AudioContext.playbackStats underruns. The first step that misses deadlines ends
+//      the ramp; the last stable step is the device's live capacity.
+// Result: capacity in voices, in OVE (voices × the probe voice's cost) and in µs of render work per
+// audio second (voices × the offline cost per voice-second). Stored locally per browser (userAgent) so
+// apps can calibrate once and re-run on demand. Must start from a user gesture, like playback.
+import {createXenAudioEngine} from '../index.mjs';
+import {instantiate, editInstance, costPerVoice, resolveVoiceParameters} from '../sound/instrument.mjs';
+import {bankEntry, HYBRID_INIT_ID} from './hybrid/bank.mjs';
+
+export const CALIBRATION_KEY = 'xensound.calibration.v1';
+const NOFX = {'fx.drive': 0, 'fx.chorus.mix': 0, 'fx.delay.mix': 0, 'fx.reverb.mix': 0, 'fx.trim': 1};
+const wall = () => globalThis.performance?.now?.() ?? Date.now();
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+/** The probe voice: the init patch without effects (a light, single-oscillator hybrid voice). */
+export function calibrationInstrument() {
+  return editInstance(instantiate(bankEntry(HYBRID_INIT_ID).preset, {instanceId: 'xs-calibration'}), NOFX);
+}
+
+/** The stored calibration for this browser, or null (none, another browser, or no storage). */
+export function loadCalibration({storage = globalThis.localStorage, userAgent = globalThis.navigator?.userAgent ?? ''} = {}) {
+  try {
+    const saved = JSON.parse(storage?.getItem(CALIBRATION_KEY) ?? 'null');
+    return saved && saved.userAgent === userAgent && Number.isFinite(saved.capacityOVE) ? saved : null;
+  } catch { return null; }
+}
+
+/**
+ * calibrateDevice(options) → {capacityVoices, capacityOVE, capacityMicrosPerSecond, microsPerVoiceSecond,
+ *   voiceOVE, stable, steps, seconds, userAgent, date}
+ * stable: false when even the first step missed deadlines (capacity is then that step's half).
+ * Options: createContext (a live AudioContext, created here by default), steps ([8, 16, … 1024]),
+ * settleMs (250) and measureMs (400) per step, maxSeconds (5.5, the whole probe), minClockRatio
+ * (0.97), maxUnderruns (1 new underrun event per step is tolerated), storage (localStorage; null to
+ * skip saving), onStep(row).
+ */
+export async function calibrateDevice({createContext = () => new (globalThis.AudioContext || globalThis.webkitAudioContext)({latencyHint: 'interactive'}),
+  steps = [8, 16, 32, 64, 128, 256, 512, 1024], settleMs = 250, measureMs = 400, maxSeconds = 5.5, minClockRatio = 0.97,
+  maxUnderruns = 1, storage = globalThis.localStorage, onStep = () => {}} = {}) {
+  const started = wall();
+  const instrument = calibrationInstrument();
+  const {definition, values} = resolveVoiceParameters(instrument), voiceOVE = costPerVoice(definition, values);
+  const microsPerVoiceSecond = await offlineCost(instrument);
+  const context = createContext();
+  const audio = createXenAudioEngine({createContext: () => context, budget: 1e6, maxVoices: 4096, outputLimiter: false});
+  const rows = [];
+  let stableVoices = 0, live = 0;
+  try {
+    await audio.prepare({retryResume: true});
+    audio.setMasterVolume(0);
+    await audio.prepareInstruments([instrument]);
+    const stats = () => { try { const s = (context.raw ?? context).playbackStats; return Number.isFinite(s?.underrunEvents) ? s.underrunEvents : null; } catch { return null; } };
+    for (const target of steps) {
+      if ((wall() - started) / 1000 + (settleMs + measureMs) / 1000 > maxSeconds) break;
+      const now = audio.currentTime(), add = [];
+      for (let k = live; k < target; k++) add.push({voiceId: 'c' + k, onsetAudioSeconds: now + 0.02, releaseAudioSeconds: now + 3600,
+        frequencyHz: 110 * 2 ** ((k % 37) / 12), dynamic: 0.01, instrument});
+      audio.scheduleInstrumentVoices(add, {groupId: 'xs-calibration'});
+      live = target;
+      await sleep(settleMs);
+      const u0 = stats(), w0 = wall(), a0 = audio.currentTime();
+      await sleep(measureMs);
+      const ratio = (audio.currentTime() - a0) / ((wall() - w0) / 1000), u1 = stats();
+      const underruns = u0 === null || u1 === null ? null : u1 - u0;
+      const ok = ratio >= minClockRatio && (underruns ?? 0) <= maxUnderruns;
+      const row = {voices: target, clockRatio: Math.round(ratio * 1e4) / 1e4, underruns, stable: ok};
+      rows.push(row); onStep(row);
+      if (!ok) break;
+      stableVoices = target;
+    }
+  } finally {
+    try { audio.cancelGroup('xs-calibration'); } catch {}
+    await audio.dispose();
+  }
+  const stable = stableVoices > 0;
+  const capacityVoices = stable ? stableVoices : Math.max(1, Math.floor(steps[0] / 2));
+  const result = {capacityVoices, capacityOVE: round(capacityVoices * voiceOVE), capacityMicrosPerSecond: Math.round(capacityVoices * microsPerVoiceSecond),
+    microsPerVoiceSecond: round(microsPerVoiceSecond), voiceOVE: round(voiceOVE), stable,
+    reachedLastStep: stable && stableVoices === steps[steps.length - 1], steps: rows, seconds: round((wall() - started) / 1000),
+    userAgent: globalThis.navigator?.userAgent ?? '', date: new Date().toISOString()};
+  try { storage?.setItem(CALIBRATION_KEY, JSON.stringify(result)); } catch { /* private mode, quota: not stored */ }
+  return result;
+}
+const round = x => Math.round(x * 100) / 100;
+
+// CPU per probe voice-second on this device: 32 voices for 0.5 s offline, minus an empty render.
+async function offlineCost(instrument, voices = 32, seconds = 0.5) {
+  const {offlineAdapter} = await import('../offline-context.mjs');
+  const SR = 48000;
+  const run = async n => {
+    const ctx = new OfflineAudioContext(2, Math.ceil(seconds * SR), SR);
+    const audio = createXenAudioEngine({createContext: () => offlineAdapter(ctx), budget: 1e6, maxVoices: 4096, outputLimiter: false});
+    await audio.prepare();
+    await audio.prepareInstruments([instrument]);
+    if (n) audio.scheduleInstrumentVoices(Array.from({length: n}, (_, k) => ({voiceId: 'o' + k, onsetAudioSeconds: 0, releaseAudioSeconds: seconds * 2,
+      frequencyHz: 110 * 2 ** ((k % 37) / 12), dynamic: 0.01, instrument})), {groupId: 'o'});
+    const t = wall();
+    await ctx.startRendering();
+    const ms = wall() - t;
+    await audio.dispose();
+    return ms;
+  };
+  await run(voices);   // warm-up (worklet compile, JIT)
+  const empty = await run(0), full = await run(voices);
+  return Math.max(0, full - empty) * 1000 / (voices * seconds);
+}

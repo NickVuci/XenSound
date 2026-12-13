@@ -64,6 +64,14 @@ From the 2026-12-13 audio performance audit (`docs/audit-2026-12-13`, branch `au
   was 2.86 dB off). Measured in-session, 2× costs 0.57× of 4×, so drive is now charged 8 OVE (was
   14): the reference 4× measurement × that ratio (`bench/results/fx-drive-2x-2026-12-13.json`;
   `bench/fx-cost.mjs` now also measures a `drive-4x` reference row).
+- **Device calibration probe** (G-0.5). `calibrateDevice()` (synthesis.mjs) measures this device's
+  live capacity in about 4 s, muted: the probe voice's offline cost (µs per voice-second), then held
+  light voices added in doubling steps on a live context through the real engine until the audio clock
+  falls behind (ratio < 0.97) or underruns appear. It returns the last stable step as voices, OVE and
+  µs of render work per audio second, and stores it in localStorage per browser; `loadCalibration()`
+  reads it back. Run it from a user gesture. Headless Chromium on a Linux container: 4.2 s,
+  128 voices = 819 OVE stable, 256 behind (clock 0.82). Whether it matches the bench ceiling within
+  ±25% is to be checked on the reference laptop. The budget does not use it yet (G-3.3 profiles).
 
 ## 0.2.0 — 2026-12-12: foundation hardening
 
