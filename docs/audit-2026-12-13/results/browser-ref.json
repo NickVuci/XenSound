@@ -1,0 +1,73 @@
+{
+ "env": {
+  "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+  "channel": "chrome",
+  "version": "158.0.8127.109",
+  "cores": 24,
+  "cpu": "Intel(R) Core(TM) i7-14650HX",
+  "memGB": 15.7,
+  "os": "win32 10.0.26300",
+  "date": "2026-12-13T14:45:37.924Z",
+  "note": "Real device; headless browser with muted output (audio thread renders normally)."
+ },
+ "osc": [
+  {
+   "N": 64,
+   "seconds": 10,
+   "emptyMs": 1.4500000029802322,
+   "ms": 231.875,
+   "usPerVoiceSecond": 360.0390624953434
+  },
+  {
+   "N": 64,
+   "seconds": 10,
+   "emptyMs": 1.6500000059604645,
+   "ms": 244.82999999821186,
+   "usPerVoiceSecond": 379.9687499878928
+  },
+  {
+   "N": 64,
+   "seconds": 10,
+   "emptyMs": 1.4449999928474426,
+   "ms": 232.51500000059605,
+   "usPerVoiceSecond": 361.0468750121072
+  },
+  {
+   "N": 64,
+   "seconds": 10,
+   "emptyMs": 1.5199999958276749,
+   "ms": 234.53999999165535,
+   "usPerVoiceSecond": 364.09374999348074
+  },
+  {
+   "N": 64,
+   "seconds": 10,
+   "emptyMs": 1.4500000029802322,
+   "ms": 237.11500000953674,
+   "usPerVoiceSecond": 368.22656251024455
+  }
+ ],
+ "workletOverhead": [
+  {
+   "N": 64,
+   "seconds": 5,
+   "ms": 122.42000000178814,
+   "emptyMs": 0.6700000017881393,
+   "usPerNodeSecond": 380.46875
+  },
+  {
+   "N": 256,
+   "seconds": 5,
+   "ms": 530.2950000017881,
+   "emptyMs": 0.7049999982118607,
+   "usPerNodeSecond": 413.74218750279397
+  },
+  {
+   "N": 1024,
+   "seconds": 5,
+   "ms": 2247.0999999940395,
+   "emptyMs": 0.8050000071525574,
+   "usPerNodeSecond": 438.72949218493886
+  }
+ ]
+}

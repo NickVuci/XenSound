@@ -1,0 +1,63 @@
+{
+ "env": {
+  "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+  "channel": "chrome",
+  "version": "158.0.8127.109",
+  "cores": 24,
+  "cpu": "Intel(R) Core(TM) i7-14650HX",
+  "memGB": 15.7,
+  "os": "win32 10.0.26300",
+  "date": "2026-12-13T15:04:00.627Z",
+  "note": "Real device; headless browser with muted output (audio thread renders normally)."
+ },
+ "rows": [
+  {
+   "cycle": 0,
+   "wallMs": 4871,
+   "renderMs": 4764.340000003576,
+   "heapMB": 9.1
+  },
+  {
+   "cycle": 1,
+   "wallMs": 4735,
+   "renderMs": 4645.329999998212,
+   "heapMB": 9.4
+  },
+  {
+   "cycle": 2,
+   "wallMs": 4724,
+   "renderMs": 4634.935000002384,
+   "heapMB": 9.7
+  },
+  {
+   "cycle": 3,
+   "wallMs": 5261,
+   "renderMs": 5169.570000007749,
+   "heapMB": 9.5
+  },
+  {
+   "cycle": 4,
+   "wallMs": 4946,
+   "renderMs": 4860.04999999702,
+   "heapMB": 10.1
+  },
+  {
+   "cycle": 5,
+   "wallMs": 5078,
+   "renderMs": 4988.840000003576,
+   "heapMB": 10.6
+  },
+  {
+   "cycle": 6,
+   "wallMs": 5283,
+   "renderMs": 5191.590000003576,
+   "heapMB": 11.1
+  },
+  {
+   "cycle": 7,
+   "wallMs": 5064,
+   "renderMs": 4972.929999992251,
+   "heapMB": 6.9
+  }
+ ]
+}

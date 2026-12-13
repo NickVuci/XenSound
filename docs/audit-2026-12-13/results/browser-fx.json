@@ -1,0 +1,136 @@
+{
+ "env": {
+  "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+  "channel": "chrome",
+  "version": "158.0.8127.109",
+  "cores": 24,
+  "cpu": "Intel(R) Core(TM) i7-14650HX",
+  "memGB": 15.7,
+  "os": "win32 10.0.26300",
+  "date": "2026-12-13T14:45:54.307Z",
+  "note": "Real device; headless browser with muted output (audio thread renders normally)."
+ },
+ "rows": [
+  {
+   "stage": "reverb",
+   "param": 0.5,
+   "input": "tone",
+   "racks": 1,
+   "seconds": 10,
+   "ms": 76.05500000715256,
+   "baseMs": 5.2349999994039536,
+   "usPerRackSecond": 7082.00000077486,
+   "modelOVE": 9.36
+  },
+  {
+   "stage": "reverb",
+   "param": 1,
+   "input": "tone",
+   "racks": 1,
+   "seconds": 10,
+   "ms": 101.75500001013279,
+   "baseMs": 5.279999986290932,
+   "usPerRackSecond": 9647.500002384186,
+   "modelOVE": 18.36
+  },
+  {
+   "stage": "reverb",
+   "param": 2,
+   "input": "tone",
+   "racks": 1,
+   "seconds": 10,
+   "ms": 172.96500000357628,
+   "baseMs": 5.605000004172325,
+   "usPerRackSecond": 16735.999999940395,
+   "modelOVE": 36.36
+  },
+  {
+   "stage": "reverb",
+   "param": 3,
+   "input": "tone",
+   "racks": 1,
+   "seconds": 10,
+   "ms": 223.77000001072884,
+   "baseMs": 5.715000003576279,
+   "usPerRackSecond": 21805.500000715256,
+   "modelOVE": 54.36
+  },
+  {
+   "stage": "reverb",
+   "param": 4.5,
+   "input": "tone",
+   "racks": 1,
+   "seconds": 10,
+   "ms": 461.32500000298023,
+   "baseMs": 6.655000001192093,
+   "usPerRackSecond": 45467.000000178814,
+   "modelOVE": 81.35999999999999
+  },
+  {
+   "stage": "reverb",
+   "param": 8,
+   "input": "tone",
+   "racks": 1,
+   "seconds": 10,
+   "ms": 997.2549999952316,
+   "baseMs": 8.984999999403954,
+   "usPerRackSecond": 98826.99999958277,
+   "modelOVE": 144.35999999999999
+  },
+  {
+   "stage": "reverb",
+   "param": 4.5,
+   "input": "silent",
+   "racks": 1,
+   "seconds": 10,
+   "ms": 274.47499999403954,
+   "baseMs": 8.034999996423721,
+   "usPerRackSecond": 26643.99999976158,
+   "modelOVE": 81.35999999999999
+  },
+  {
+   "stage": "reverb",
+   "param": 2.5,
+   "input": "tone",
+   "racks": 8,
+   "seconds": 10,
+   "ms": 3035.829999998212,
+   "baseMs": 31.90499998629093,
+   "usPerRackSecond": 37549.06250014901,
+   "modelOVE": 45.36
+  },
+  {
+   "stage": "delay",
+   "param": 2.5,
+   "input": "tone",
+   "racks": 8,
+   "seconds": 10,
+   "ms": 239.87000000476837,
+   "baseMs": 35.78000000119209,
+   "usPerRackSecond": 2551.1250000447035,
+   "modelOVE": 5
+  },
+  {
+   "stage": "chorus",
+   "param": 2.5,
+   "input": "tone",
+   "racks": 8,
+   "seconds": 10,
+   "ms": 316.75,
+   "baseMs": 41.13500000536442,
+   "usPerRackSecond": 3445.187499932945,
+   "modelOVE": 3
+  },
+  {
+   "stage": "drive",
+   "param": 2.5,
+   "input": "tone",
+   "racks": 8,
+   "seconds": 10,
+   "ms": 621.0900000035763,
+   "baseMs": 38.96000000834465,
+   "usPerRackSecond": 7276.624999940395,
+   "modelOVE": 2
+  }
+ ]
+}

@@ -1,0 +1,57 @@
+{
+ "env": {
+  "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+  "channel": "chrome",
+  "version": "158.0.8127.109",
+  "cores": 24,
+  "cpu": "Intel(R) Core(TM) i7-14650HX",
+  "memGB": 15.7,
+  "os": "win32 10.0.26300",
+  "date": "2026-12-13T15:13:12.643Z",
+  "note": "Headed (foreground) Chrome window, muted. Window closed during the third step; poly step not completed."
+ },
+ "headed": true,
+ "rows": [
+  {
+   "kind": "osc",
+   "rows": [
+    {
+     "units": 128,
+     "clockRatio": 1.0006,
+     "underrunsInWindow": 2
+    },
+    {
+     "units": 256,
+     "clockRatio": 0.9956,
+     "underrunsInWindow": 0
+    },
+    {
+     "units": 512,
+     "clockRatio": 0.9906,
+     "underrunsInWindow": 15
+    }
+   ]
+  },
+  {
+   "kind": "engine",
+   "id": "xss.init",
+   "rows": [
+    {
+     "voices": 16,
+     "clockRatio": 0.9993,
+     "underrunsInWindow": 0
+    },
+    {
+     "voices": 32,
+     "clockRatio": 0.9989,
+     "underrunsInWindow": 0
+    },
+    {
+     "voices": 48,
+     "clockRatio": 0.9695,
+     "underrunsInWindow": 6
+    }
+   ]
+  }
+ ]
+}

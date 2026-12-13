@@ -1,0 +1,156 @@
+{
+  events: 100,
+  beats: 128,
+  seconds: 67.3,
+  buildAndRealizeMs: 50,
+  toAudioEventsMs: 0.2,
+  resolveSoundMs: 3,
+  resolveSoundUsPerEvent: 30.1,
+  timingPayloadBytesPerEvent: 11150,
+  seekHalfwayMs: 0.1,
+  pumps: 2693,
+  pumpMeanMs: 0.0004816932788715815,
+  pumpMaxMs: 0.09100000000000819,
+  scheduled: 100,
+  calls: 99,
+  maxBatch: 2
+}
+{
+  events: 500,
+  beats: 128,
+  seconds: 67.2,
+  buildAndRealizeMs: 71.7,
+  toAudioEventsMs: 0.7,
+  resolveSoundMs: 13.1,
+  resolveSoundUsPerEvent: 26.1,
+  timingPayloadBytesPerEvent: 11147,
+  seekHalfwayMs: 0.3,
+  pumps: 2691,
+  pumpMeanMs: 0.0005111854329245918,
+  pumpMaxMs: 0.08850000000001046,
+  scheduled: 500,
+  calls: 460,
+  maxBatch: 3
+}
+{
+  events: 1000,
+  beats: 128,
+  seconds: 67.5,
+  buildAndRealizeMs: 94.5,
+  toAudioEventsMs: 1,
+  resolveSoundMs: 26.6,
+  resolveSoundUsPerEvent: 26.6,
+  timingPayloadBytesPerEvent: 11147,
+  seekHalfwayMs: 0.4,
+  pumps: 2702,
+  pumpMeanMs: 0.00013327165062987462,
+  pumpMaxMs: 0.03679999999997108,
+  scheduled: 1000,
+  calls: 833,
+  maxBatch: 4
+}
+{
+  events: 5000,
+  beats: 128,
+  seconds: 67.5,
+  buildAndRealizeMs: 219.1,
+  toAudioEventsMs: 5.4,
+  resolveSoundMs: 128.4,
+  resolveSoundUsPerEvent: 25.7,
+  timingPayloadBytesPerEvent: 11148,
+  seekHalfwayMs: 2.4,
+  pumps: 2702,
+  pumpMeanMs: 0.0009072908956318164,
+  pumpMaxMs: 0.19909999999981665,
+  scheduled: 5000,
+  calls: 2309,
+  maxBatch: 13
+}
+{
+  events: 10000,
+  beats: 208,
+  seconds: 109.7,
+  buildAndRealizeMs: 406.2,
+  toAudioEventsMs: 6.5,
+  resolveSoundMs: 266.1,
+  resolveSoundUsPerEvent: 26.6,
+  timingPayloadBytesPerEvent: 11207,
+  seekHalfwayMs: 6.5,
+  pumps: 4389,
+  pumpMeanMs: 0.0010501936659876121,
+  pumpMaxMs: 1.2182999999999993,
+  scheduled: 10000,
+  calls: 3973,
+  maxBatch: 16
+}
+{
+  events: 50000,
+  supportedByXenCore: false,
+  note: 'synthetic: XenCore MAX_EVENTS = 16384',
+  seconds: 553.3,
+  resolveSoundMs: 1225.5,
+  resolveSoundUsPerEvent: 24.5,
+  pumps: 22135,
+  pumpMeanMs: 0.000507400045179721,
+  pumpMaxMs: 1.0738000000001193,
+  scheduled: 50000,
+  calls: 19866,
+  maxBatch: 16
+}
+{
+  events: 100000,
+  supportedByXenCore: false,
+  note: 'synthetic: XenCore MAX_EVENTS = 16384',
+  seconds: 1106.6,
+  resolveSoundMs: 2547.6,
+  resolveSoundUsPerEvent: 25.5,
+  pumps: 44268,
+  pumpMeanMs: 0.0002856194090523994,
+  pumpMaxMs: 1.968499999999949,
+  scheduled: 100000,
+  calls: 39760,
+  maxBatch: 16
+}
+{
+  label: 'baseline: mixed tunings, xen grids, ramps, curves',
+  buildAndRealizeMs: 669.8,
+  toAudioEventsMs: 7.1,
+  resolveSoundMs: 305.1,
+  curvePoints: 20863
+}
+{
+  label: '12edo only',
+  buildAndRealizeMs: 689.2,
+  toAudioEventsMs: 7.8,
+  resolveSoundMs: 300.1,
+  curvePoints: 22178
+}
+{
+  label: '4-per-beat grid only',
+  buildAndRealizeMs: 647.6,
+  toAudioEventsMs: 8.4,
+  resolveSoundMs: 303.1,
+  curvePoints: 25927
+}
+{
+  label: 'constant tempo',
+  buildAndRealizeMs: 409.9,
+  toAudioEventsMs: 6.6,
+  resolveSoundMs: 259.2,
+  curvePoints: 16086
+}
+{
+  label: 'no pitch curves',
+  buildAndRealizeMs: 673.2,
+  toAudioEventsMs: 6.4,
+  resolveSoundMs: 325.7,
+  curvePoints: 10000
+}
+{
+  label: 'conventional: 12edo, 4/beat, constant, static',
+  buildAndRealizeMs: 364.8,
+  toAudioEventsMs: 6,
+  resolveSoundMs: 261.4,
+  curvePoints: 10000
+}
+beatClock µs/voice 28.2

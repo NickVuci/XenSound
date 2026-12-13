@@ -1,0 +1,7 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>XenSound audit bench</title></head>
+<body><pre id="log">loading…</pre>
+<script type="module">
+try { await import('./bench.mjs'); document.getElementById('log').textContent = 'ready'; }
+catch (e) { window.LOAD_ERROR = String(e && e.stack || e); document.getElementById('log').textContent = window.LOAD_ERROR; }
+</script></body></html>

@@ -1,0 +1,198 @@
+{
+ "env": {
+  "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+  "channel": "chrome",
+  "version": "158.0.8127.109",
+  "cores": 24,
+  "cpu": "Intel(R) Core(TM) i7-14650HX",
+  "memGB": 15.7,
+  "os": "win32 10.0.26300",
+  "date": "2026-12-13T15:13:12.643Z",
+  "note": "Real device; headless browser with muted output (audio thread renders normally)."
+ },
+ "rows": [
+  {
+   "label": "reduced 399, fx off, release<=0.25",
+   "fn": "tidalExportChunked",
+   "stats": {
+    "events": 399,
+    "instruments": 114,
+    "beats": 128,
+    "seconds": 67.251266463566,
+    "tracks": 12,
+    "subdivisions": [
+     3,
+     4,
+     5,
+     7,
+     11,
+     13,
+     17,
+     19,
+     3,
+     5,
+     7,
+     4
+    ],
+    "tuning": "mixed",
+    "effects": "off",
+    "maxRelease": 0.25
+   },
+   "ms": 1800.815000012517,
+   "realtimeFactor": 37.344905758280866
+  },
+  {
+   "label": "reduced 399, fx off, release<=0.25",
+   "fn": "tidalExport",
+   "stats": {
+    "events": 399,
+    "instruments": 114,
+    "beats": 128,
+    "seconds": 67.251266463566,
+    "tracks": 12,
+    "subdivisions": [
+     3,
+     4,
+     5,
+     7,
+     11,
+     13,
+     17,
+     19,
+     3,
+     5,
+     7,
+     4
+    ],
+    "tuning": "mixed",
+    "effects": "off",
+    "maxRelease": 0.25
+   },
+   "ms": 17619.894999995828,
+   "realtimeFactor": 3.8167802057607,
+   "bytes": 12960288
+  },
+  {
+   "label": "399 original fx",
+   "fn": "tidalExportChunked",
+   "stats": {
+    "events": 399,
+    "instruments": 114,
+    "beats": 128,
+    "seconds": 67.251266463566,
+    "tracks": 12,
+    "subdivisions": [
+     3,
+     4,
+     5,
+     7,
+     11,
+     13,
+     17,
+     19,
+     3,
+     5,
+     7,
+     4
+    ],
+    "tuning": "mixed",
+    "effects": "original",
+    "maxRelease": null
+   },
+   "ms": 22363.170000001788,
+   "realtimeFactor": 3.00723316343616
+  },
+  {
+   "label": "399 original fx",
+   "fn": "tidalExport",
+   "stats": {
+    "events": 399,
+    "instruments": 114,
+    "beats": 128,
+    "seconds": 67.251266463566,
+    "tracks": 12,
+    "subdivisions": [
+     3,
+     4,
+     5,
+     7,
+     11,
+     13,
+     17,
+     19,
+     3,
+     5,
+     7,
+     4
+    ],
+    "tuning": "mixed",
+    "effects": "original",
+    "maxRelease": null
+   },
+   "ms": 100671.67499999702,
+   "realtimeFactor": 0.6680257029950877,
+   "bytes": 13498044
+  },
+  {
+   "label": "1651 original fx",
+   "fn": "tidalExportChunked",
+   "stats": {
+    "events": 1651,
+    "instruments": 114,
+    "beats": 128,
+    "seconds": 67.48591554448728,
+    "tracks": 12,
+    "subdivisions": [
+     3,
+     4,
+     5,
+     7,
+     11,
+     13,
+     17,
+     19,
+     3,
+     5,
+     7,
+     4
+    ],
+    "tuning": "mixed",
+    "effects": "original",
+    "maxRelease": null
+   },
+   "ms": 59165.284999996424,
+   "realtimeFactor": 1.1406336594929167
+  },
+  {
+   "label": "1651 original fx",
+   "fn": "tidalExport",
+   "stats": {
+    "events": 1651,
+    "instruments": 114,
+    "beats": 128,
+    "seconds": 67.48591554448728,
+    "tracks": 12,
+    "subdivisions": [
+     3,
+     4,
+     5,
+     7,
+     11,
+     13,
+     17,
+     19,
+     3,
+     5,
+     7,
+     4
+    ],
+    "tuning": "mixed",
+    "effects": "original",
+    "maxRelease": null
+   },
+   "ms": 249496.05000001192,
+   "realtimeFactor": 0.27048891373023365,
+   "bytes": 14131984
+  }
+ ]
+}

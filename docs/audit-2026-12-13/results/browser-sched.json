@@ -1,0 +1,147 @@
+{
+ "env": {
+  "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+  "channel": "chrome",
+  "version": "158.0.8127.109",
+  "cores": 24,
+  "cpu": "Intel(R) Core(TM) i7-14650HX",
+  "memGB": 15.7,
+  "os": "win32 10.0.26300",
+  "date": "2026-12-13T15:03:28.221Z",
+  "note": "Real device; headless browser with muted output (audio thread renders normally)."
+ },
+ "rows": [
+  {
+   "id": "xss.pad-warm",
+   "N": 16,
+   "live": false,
+   "timing": false,
+   "prepareMs": 14.95499999821186,
+   "scheduleMs": 24.070000007748604,
+   "scheduleMsPerVoice": 1.5043750004842877,
+   "renderMs": 424.3200000077486,
+   "disposeMs": 0.15000000596046448
+  },
+  {
+   "id": "xss.pad-warm",
+   "N": 64,
+   "live": false,
+   "timing": false,
+   "prepareMs": 4.924999997019768,
+   "scheduleMs": 23.365000009536743,
+   "scheduleMsPerVoice": 0.3650781251490116,
+   "renderMs": 1328.5699999928474,
+   "disposeMs": 0.030000001192092896
+  },
+  {
+   "id": "xss.pad-warm",
+   "N": 256,
+   "live": false,
+   "timing": false,
+   "prepareMs": 4.530000001192093,
+   "scheduleMs": 42.025000005960464,
+   "scheduleMsPerVoice": 0.16416015627328306,
+   "renderMs": 5469.840000003576,
+   "disposeMs": 0.030000001192092896
+  },
+  {
+   "id": "xss.pad-warm",
+   "N": 16,
+   "live": false,
+   "timing": true,
+   "prepareMs": 8.450000002980232,
+   "scheduleMs": 19.41499999165535,
+   "scheduleMsPerVoice": 1.2134374994784594,
+   "renderMs": 446.86500000953674,
+   "disposeMs": 0.034999996423721313
+  },
+  {
+   "id": "xss.pad-warm",
+   "N": 64,
+   "live": false,
+   "timing": true,
+   "prepareMs": 4.575000002980232,
+   "scheduleMs": 27.5,
+   "scheduleMsPerVoice": 0.4296875,
+   "renderMs": 1341.9500000029802,
+   "disposeMs": 0.030000001192092896
+  },
+  {
+   "id": "xss.pad-warm",
+   "N": 256,
+   "live": false,
+   "timing": true,
+   "prepareMs": 5.450000002980232,
+   "scheduleMs": 47.04000000655651,
+   "scheduleMsPerVoice": 0.18375000002561137,
+   "renderMs": 5385.159999996424,
+   "disposeMs": 0.019999995827674866
+  },
+  {
+   "id": "xss.pad-warm",
+   "N": 16,
+   "live": true,
+   "timing": false,
+   "prepareMs": 8.379999995231628,
+   "scheduleMs": 22.105000004172325,
+   "scheduleMsPerVoice": 1.3815625002607703,
+   "renderMs": null,
+   "disposeMs": 0.4300000071525574
+  },
+  {
+   "id": "xss.pad-warm",
+   "N": 64,
+   "live": true,
+   "timing": false,
+   "prepareMs": 7.08500000834465,
+   "scheduleMs": 28.77999998629093,
+   "scheduleMsPerVoice": 0.4496874997857958,
+   "renderMs": null,
+   "disposeMs": 0.4400000125169754
+  },
+  {
+   "id": "xss.pad-warm",
+   "N": 256,
+   "live": true,
+   "timing": false,
+   "prepareMs": 7.725000008940697,
+   "scheduleMs": 51.21999999880791,
+   "scheduleMsPerVoice": 0.2000781249953434,
+   "renderMs": null,
+   "disposeMs": 1.260000005364418
+  },
+  {
+   "id": "xss.pad-warm",
+   "N": 16,
+   "live": true,
+   "timing": true,
+   "prepareMs": 7.580000013113022,
+   "scheduleMs": 26.149999991059303,
+   "scheduleMsPerVoice": 1.6343749994412065,
+   "renderMs": null,
+   "disposeMs": 0.2750000059604645
+  },
+  {
+   "id": "xss.pad-warm",
+   "N": 64,
+   "live": true,
+   "timing": true,
+   "prepareMs": 7.079999998211861,
+   "scheduleMs": 30.21500000357628,
+   "scheduleMsPerVoice": 0.47210937505587935,
+   "renderMs": null,
+   "disposeMs": 0.3349999934434891
+  },
+  {
+   "id": "xss.pad-warm",
+   "N": 256,
+   "live": true,
+   "timing": true,
+   "prepareMs": 7.215000003576279,
+   "scheduleMs": 56.13500000536442,
+   "scheduleMsPerVoice": 0.21927734377095476,
+   "renderMs": null,
+   "disposeMs": 0.989999994635582
+  }
+ ]
+}

@@ -1,0 +1,209 @@
+{
+ "env": {
+  "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+  "channel": "chrome",
+  "version": "158.0.8127.109",
+  "cores": 24,
+  "cpu": "Intel(R) Core(TM) i7-14650HX",
+  "memGB": 15.7,
+  "os": "win32 10.0.26300",
+  "date": "2026-12-13T15:13:12.643Z",
+  "note": "Real device; headless browser with muted output (audio thread renders normally)."
+ },
+ "rows": [
+  {
+   "kind": "osc",
+   "id": null,
+   "rows": [
+    {
+     "units": 32,
+     "clockRatio": 1.0015,
+     "underrunsInWindow": 0
+    },
+    {
+     "units": 64,
+     "clockRatio": 0.9984,
+     "underrunsInWindow": 0
+    },
+    {
+     "units": 128,
+     "clockRatio": 1.0011,
+     "underrunsInWindow": 0
+    },
+    {
+     "units": 256,
+     "clockRatio": 1.0019,
+     "underrunsInWindow": 0
+    },
+    {
+     "units": 512,
+     "clockRatio": 0.9997,
+     "underrunsInWindow": 5
+    }
+   ]
+  },
+  {
+   "kind": "noop",
+   "id": null,
+   "rows": [
+    {
+     "units": 32,
+     "clockRatio": 0.9985,
+     "underrunsInWindow": 0
+    },
+    {
+     "units": 64,
+     "clockRatio": 0.9999,
+     "underrunsInWindow": 0
+    },
+    {
+     "units": 128,
+     "clockRatio": 0.9993,
+     "underrunsInWindow": 0
+    },
+    {
+     "units": 256,
+     "clockRatio": 0.999,
+     "underrunsInWindow": 3
+    }
+   ]
+  },
+  {
+   "kind": "poly",
+   "id": "xss.init",
+   "rows": [
+    {
+     "units": 32,
+     "clockRatio": 1.0018,
+     "underrunsInWindow": 0
+    },
+    {
+     "units": 64,
+     "clockRatio": 0.9935,
+     "underrunsInWindow": 0
+    },
+    {
+     "units": 96,
+     "clockRatio": 0.9727,
+     "underrunsInWindow": 39
+    }
+   ]
+  },
+  {
+   "kind": "poly",
+   "id": "xss.lead-saw",
+   "rows": [
+    {
+     "units": 32,
+     "clockRatio": 0.9999,
+     "underrunsInWindow": 0
+    },
+    {
+     "units": 64,
+     "clockRatio": 0.9755,
+     "underrunsInWindow": 12
+    }
+   ]
+  },
+  {
+   "kind": "poly",
+   "id": "xs.pm-keys",
+   "rows": [
+    {
+     "units": 16,
+     "clockRatio": 0.9809,
+     "underrunsInWindow": 21
+    }
+   ]
+  },
+  {
+   "kind": "engine",
+   "id": "xss.init",
+   "fx": false,
+   "env": {
+    "baseLatency": 0.01,
+    "outputLatency": 0.04,
+    "hasPlaybackStats": true,
+    "hasRenderCapacity": false
+   },
+   "rows": [
+    {
+     "voices": 16,
+     "budgetUsedOVE": 102.40000000000002,
+     "clockRatio": 0.9991,
+     "playbackStats": {
+      "underrunEvents": 4,
+      "underrunDuration": 0.045685
+     },
+     "underrunsInWindow": 0
+    },
+    {
+     "voices": 32,
+     "budgetUsedOVE": 204.8000000000001,
+     "clockRatio": 0.9892,
+     "playbackStats": {
+      "underrunEvents": 35,
+      "underrunDuration": 0.35114999999999996
+     },
+     "underrunsInWindow": 19
+    }
+   ]
+  },
+  {
+   "kind": "engine",
+   "id": "xss.lead-saw",
+   "fx": false,
+   "env": {
+    "baseLatency": 0.01,
+    "outputLatency": 0.04,
+    "hasPlaybackStats": true,
+    "hasRenderCapacity": false
+   },
+   "rows": [
+    {
+     "voices": 16,
+     "budgetUsedOVE": 124.79999999999997,
+     "clockRatio": 1.0003,
+     "playbackStats": {
+      "underrunEvents": 10,
+      "underrunDuration": 0.09637000000000001
+     },
+     "underrunsInWindow": 0
+    },
+    {
+     "voices": 32,
+     "budgetUsedOVE": 249.60000000000014,
+     "clockRatio": 0.9826,
+     "playbackStats": {
+      "underrunEvents": 40,
+      "underrunDuration": 0.405875
+     },
+     "underrunsInWindow": 29
+    }
+   ]
+  },
+  {
+   "kind": "engine",
+   "id": "xs.pm-keys",
+   "fx": false,
+   "env": {
+    "baseLatency": 0.01,
+    "outputLatency": 0.032,
+    "hasPlaybackStats": true,
+    "hasRenderCapacity": false
+   },
+   "rows": [
+    {
+     "voices": 16,
+     "budgetUsedOVE": 501.11999999999995,
+     "clockRatio": 0.8093,
+     "playbackStats": {
+      "underrunEvents": 187,
+      "underrunDuration": 1.9598900000000001
+     },
+     "underrunsInWindow": 151
+    }
+   ]
+  }
+ ]
+}

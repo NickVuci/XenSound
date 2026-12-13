@@ -1,0 +1,103 @@
+{
+ "env": {
+  "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+  "channel": "chrome",
+  "version": "158.0.8127.109",
+  "cores": 24,
+  "cpu": "Intel(R) Core(TM) i7-14650HX",
+  "memGB": 15.7,
+  "os": "win32 10.0.26300",
+  "date": "2026-12-13T15:13:12.643Z",
+  "note": "Real device; headless browser with muted output (audio thread renders normally)."
+ },
+ "rows": [
+  {
+   "N": 100,
+   "mode": "upfront",
+   "id": "xss.lead-saw",
+   "seconds": 5.9,
+   "ms": 501.19499999284744,
+   "realtimeFactor": 11.771865242239446,
+   "peak": 0.24757957458496094
+  },
+  {
+   "N": 100,
+   "mode": "chunked",
+   "id": "xss.lead-saw",
+   "seconds": 5.9,
+   "ms": 273.0649999976158,
+   "realtimeFactor": 21.606577188770125,
+   "peak": 0.24757957458496094
+  },
+  {
+   "N": 500,
+   "mode": "upfront",
+   "id": "xss.lead-saw",
+   "seconds": 25.9,
+   "ms": 9758.20000000298,
+   "realtimeFactor": 2.6541780246348803,
+   "peak": 0.24758625030517578
+  },
+  {
+   "N": 500,
+   "mode": "chunked",
+   "id": "xss.lead-saw",
+   "seconds": 25.9,
+   "ms": 1371.875,
+   "realtimeFactor": 18.879271070615033,
+   "peak": 0.24758625030517578
+  },
+  {
+   "N": 1000,
+   "mode": "upfront",
+   "id": "xss.lead-saw",
+   "seconds": 50.9,
+   "ms": 31497.670000001788,
+   "realtimeFactor": 1.615992548020127,
+   "peak": 0.24758625030517578
+  },
+  {
+   "N": 1000,
+   "mode": "chunked",
+   "id": "xss.lead-saw",
+   "seconds": 50.9,
+   "ms": 3755.4300000071526,
+   "realtimeFactor": 13.553707564753719,
+   "peak": 0.24758625030517578
+  },
+  {
+   "N": 2000,
+   "mode": "upfront",
+   "id": "xss.lead-saw",
+   "seconds": 100.9,
+   "ms": 234208.61999998987,
+   "realtimeFactor": 0.43081249528733984,
+   "peak": 0.24758625030517578
+  },
+  {
+   "N": 2000,
+   "mode": "chunked",
+   "id": "xss.lead-saw",
+   "seconds": 100.9,
+   "ms": 6972.17499999702,
+   "realtimeFactor": 14.471811163667454,
+   "peak": 0.24758625030517578
+  },
+  {
+   "N": 4000,
+   "mode": "chunked",
+   "id": "xss.lead-saw",
+   "seconds": 200.9,
+   "ms": 57166.73000000417,
+   "realtimeFactor": 3.5142818209120117,
+   "peak": 0.24758625030517578
+  }
+ ],
+ "equivalence": {
+  "N": 400,
+  "upfrontMs": 17891.380000010133,
+  "chunkedMs": 1222.3950000107288,
+  "maxAbsDiff": 4.76837158203125e-7,
+  "peak": 0.24758625030517578
+ }
+}

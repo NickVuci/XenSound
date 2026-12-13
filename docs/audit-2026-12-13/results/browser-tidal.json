@@ -1,0 +1,285 @@
+{
+ "env": {
+  "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+  "channel": "chrome",
+  "version": "158.0.8127.109",
+  "cores": 24,
+  "cpu": "Intel(R) Core(TM) i7-14650HX",
+  "memGB": 15.7,
+  "os": "win32 10.0.26300",
+  "date": "2026-12-13T15:13:12.643Z",
+  "note": "Real device; headless browser with muted output (audio thread renders normally)."
+ },
+ "rows": [
+  {
+   "label": "1651 original fx, production budget",
+   "stats": {
+    "events": 1651,
+    "instruments": 114,
+    "beats": 128,
+    "seconds": 67.48591554448728,
+    "tracks": 12,
+    "subdivisions": [
+     3,
+     4,
+     5,
+     7,
+     11,
+     13,
+     17,
+     19,
+     3,
+     5,
+     7,
+     4
+    ],
+    "tuning": "mixed",
+    "effects": "original",
+    "maxRelease": null
+   },
+   "budget": 512,
+   "state": "paused",
+   "reason": "error",
+   "error": "Audio cost budget exceeded: needs 551.4200000000001 OVE, budget is 512 OVE.",
+   "position": 0.82,
+   "duration": 67.49,
+   "statistics": {
+    "scheduled": 21,
+    "late": 0,
+    "missed": 0,
+    "peakBatch": 4
+   },
+   "peakBudgetUsedOVE": 506.34,
+   "peakAtSeconds": 0.8,
+   "peakActiveVoices": 19,
+   "prepareMs": 236,
+   "clockRatio": 0.6237,
+   "longestMainThreadGapMs": 73,
+   "engineErrors": [],
+   "playbackStats": {
+    "underrunDuration": 0.01275,
+    "underrunEvents": 2,
+    "totalDuration": 1.02583,
+    "averageLatency": 0.051605,
+    "minimumLatency": 0,
+    "maximumLatency": 0.057205
+   }
+  },
+  {
+   "label": "399 original fx, production budget",
+   "stats": {
+    "events": 399,
+    "instruments": 114,
+    "beats": 128,
+    "seconds": 67.251266463566,
+    "tracks": 12,
+    "subdivisions": [
+     3,
+     4,
+     5,
+     7,
+     11,
+     13,
+     17,
+     19,
+     3,
+     5,
+     7,
+     4
+    ],
+    "tuning": "mixed",
+    "effects": "original",
+    "maxRelease": null
+   },
+   "budget": 512,
+   "state": "paused",
+   "reason": "error",
+   "error": "Audio cost budget exceeded: needs 547.1800000000001 OVE, budget is 512 OVE.",
+   "position": 2.21,
+   "duration": 67.25,
+   "statistics": {
+    "scheduled": 15,
+    "late": 0,
+    "missed": 0,
+    "peakBatch": 2
+   },
+   "peakBudgetUsedOVE": 453.1,
+   "peakAtSeconds": 2.01,
+   "peakActiveVoices": 10,
+   "prepareMs": 73,
+   "clockRatio": 1.0004,
+   "longestMainThreadGapMs": 126,
+   "engineErrors": [],
+   "playbackStats": {
+    "underrunDuration": 0.039799999999999995,
+    "underrunEvents": 4,
+    "totalDuration": 2.04996,
+    "averageLatency": 0.04585,
+    "minimumLatency": 0,
+    "maximumLatency": 0.051185
+   }
+  },
+  {
+   "label": "399 fx off + release<=0.25, production budget",
+   "stats": {
+    "events": 399,
+    "instruments": 114,
+    "beats": 128,
+    "seconds": 67.251266463566,
+    "tracks": 12,
+    "subdivisions": [
+     3,
+     4,
+     5,
+     7,
+     11,
+     13,
+     17,
+     19,
+     3,
+     5,
+     7,
+     4
+    ],
+    "tuning": "mixed",
+    "effects": "off",
+    "maxRelease": 0.25
+   },
+   "budget": 512,
+   "state": "finished",
+   "reason": "finished",
+   "error": null,
+   "position": 67.25,
+   "duration": 67.25,
+   "statistics": {
+    "scheduled": 399,
+    "late": 0,
+    "missed": 0,
+    "peakBatch": 2
+   },
+   "peakBudgetUsedOVE": 143.34,
+   "peakAtSeconds": 50.51,
+   "peakActiveVoices": 10,
+   "prepareMs": 70,
+   "clockRatio": 1,
+   "longestMainThreadGapMs": 45,
+   "engineErrors": [],
+   "playbackStats": {
+    "underrunDuration": 0.009795,
+    "underrunEvents": 1,
+    "totalDuration": 67.177,
+    "averageLatency": 0.046060000000000004,
+    "minimumLatency": 0,
+    "maximumLatency": 0.05121
+   }
+  },
+  {
+   "label": "1651 original fx, experimental budget 1e6",
+   "stats": {
+    "events": 1651,
+    "instruments": 114,
+    "beats": 128,
+    "seconds": 67.48591554448728,
+    "tracks": 12,
+    "subdivisions": [
+     3,
+     4,
+     5,
+     7,
+     11,
+     13,
+     17,
+     19,
+     3,
+     5,
+     7,
+     4
+    ],
+    "tuning": "mixed",
+    "effects": "original",
+    "maxRelease": null
+   },
+   "budget": 1000000,
+   "state": "finished",
+   "reason": "finished",
+   "error": null,
+   "position": 67.49,
+   "duration": 67.49,
+   "statistics": {
+    "scheduled": 1651,
+    "late": 0,
+    "missed": 0,
+    "peakBatch": 6
+   },
+   "peakBudgetUsedOVE": 1983.36,
+   "peakAtSeconds": 23.43,
+   "peakActiveVoices": 44,
+   "prepareMs": 140,
+   "clockRatio": 0.9789,
+   "longestMainThreadGapMs": 109,
+   "engineErrors": [],
+   "playbackStats": {
+    "underrunDuration": 5.6864799999999995,
+    "underrunEvents": 554,
+    "totalDuration": 79.28141000000001,
+    "averageLatency": 0.043075,
+    "minimumLatency": 0,
+    "maximumLatency": 0.05121
+   }
+  },
+  {
+   "label": "1651 fx off, experimental budget 1e6",
+   "stats": {
+    "events": 1651,
+    "instruments": 114,
+    "beats": 128,
+    "seconds": 67.48591554448728,
+    "tracks": 12,
+    "subdivisions": [
+     3,
+     4,
+     5,
+     7,
+     11,
+     13,
+     17,
+     19,
+     3,
+     5,
+     7,
+     4
+    ],
+    "tuning": "mixed",
+    "effects": "off",
+    "maxRelease": null
+   },
+   "budget": 1000000,
+   "state": "finished",
+   "reason": "finished",
+   "error": null,
+   "position": 67.49,
+   "duration": 67.49,
+   "statistics": {
+    "scheduled": 1651,
+    "late": 0,
+    "missed": 0,
+    "peakBatch": 7
+   },
+   "peakBudgetUsedOVE": 591.09,
+   "peakAtSeconds": 6.45,
+   "peakActiveVoices": 44,
+   "prepareMs": 114,
+   "clockRatio": 0.9995,
+   "longestMainThreadGapMs": 79,
+   "engineErrors": [],
+   "playbackStats": {
+    "underrunDuration": 0.103515,
+    "underrunEvents": 10,
+    "totalDuration": 69.182245,
+    "averageLatency": 0.0435,
+    "minimumLatency": 0,
+    "maximumLatency": 0.051185
+   }
+  }
+ ]
+}
