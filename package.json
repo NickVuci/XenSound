@@ -1,0 +1,19 @@
+{
+  "name": "@nickvuci/xensound",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Web Audio voices, instruments, synthesis, modulation and mixing.",
+  "license": "MIT",
+  "type": "module",
+  "exports": "./index.mjs",
+  "scripts": {
+    "prepare": "node scripts/stage-dependencies.mjs",
+    "build": "node packages/xen-audio/scripts/build-lab.mjs",
+    "test": "node --test tests/*.test.mjs && npm --prefix packages/xen-audio test",
+    "test:render": "npm --prefix packages/xen-audio run test:render"
+  },
+  "devDependencies": {
+    "esbuild": "0.21.5",
+    "xen-tune-core": "https://codeload.github.com/NickVuci/XenCore/tar.gz/f035a757e601a465ebdee58a854a2e763a4ec1e2"
+  }
+}

@@ -8,10 +8,8 @@ import {validateInstance, resolveVoiceParameters, costPerVoice, tailSecondsFor, 
 import {waveTable} from './sound/waves.mjs';
 import {buildSubtractiveVoice, noiseSamples} from './engines/subtractive.mjs';
 import {findEngine, getExpressionHandler} from './sound/registry.mjs';
-export const MIN_FREQUENCY = 15;
-export const MAX_FREQUENCY = 16000;
-export const isAudibleFrequency = frequency =>
-  Number.isFinite(frequency) && frequency >= MIN_FREQUENCY && frequency <= MAX_FREQUENCY;
+import {MIN_FREQUENCY, MAX_FREQUENCY, isAudibleFrequency} from "../xen-math/frequency.mjs";
+export {MIN_FREQUENCY, MAX_FREQUENCY, isAudibleFrequency};
 
 const RELEASE = 0.06,
   STOP_MARGIN = 0.01;

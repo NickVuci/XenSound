@@ -1,7 +1,7 @@
 # Xen Audio — B.01.3
 
 Standalone ES-module audio library, extracted from [TemperamentExplorer audio.mjs](https://github.com/NickVuci/TemperamentExplorer/blob/fa84853aaddf9c396231ef6693a50e31c973d109/src/ui/audio.mjs).
-No runtime dependencies, DOM UI, MIDI, tuning core dependency, or workstation schema.
+Uses XenCore frequency bounds. The voice shell works independently of the editor and project schema.
 It uses Web Audio and accepts physical frequency and audio-clock seconds.
 
 ```js
