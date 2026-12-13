@@ -4,7 +4,8 @@
 // Chain (stereo): drive → chorus → delay → reverb → trim. A stage whose mix (or amount) is 0 is not
 // built; a patch with every stage off and trim 1 gets no rack at all, so its voices connect straight
 // to their bus exactly as before.
-//   drive    WaveShaper tanh curve (normalised to unity small-signal gain), 4× oversampling.
+//   drive    WaveShaper tanh curve (normalised to unity small-signal gain), 2× oversampling (G-4.5: 4× cost
+//            1.75× as much; harmonics below 16 kHz stay within 0.2 dB of 4×).
 //   chorus   two modulated delay lines (15 / 21 ms) with quadrature LFOs, left and right.
 //   delay    stereo delay with damping in the loop and ping-pong cross-feedback (loop gain ≤ 0.9).
 //            Synced times follow the tempo map (G-1.4): the delay time is automated along the voices'
@@ -33,9 +34,10 @@ import {workletsReady} from '../worklets.mjs';
 // Cost in OVE (one basic oscillator voice = 1), measured by bench/fx-cost.mjs: offline render time
 // per rack-second relative to an oscillator voice in the same session (results in bench/results/,
 // audit 2026-12-13 G-2.4; one laptop, Chrome). Reverb is linear in impulse length: reverbBase +
-// reverbPerSecond × seconds. The mixer's reverb keeps its own three-browser CI calibration (D-034,
+// reverbPerSecond × seconds. Drive is the 4× measurement × the 2×/4× ratio
+// (bench/results/fx-drive-2x-2026-12-13.json, G-4.5). The mixer's reverb keeps its own three-browser CI calibration (D-034,
 // 9 OVE per second) until both are measured on the same machines.
-export const FX_COST = Object.freeze({drive: 14, chorus: 5, delay: 5, reverbBase: 4, reverbPerSecond: 19, trim: 0});
+export const FX_COST = Object.freeze({drive: 8, chorus: 5, delay: 5, reverbBase: 4, reverbPerSecond: 19, trim: 0});
 export const reverbCost = seconds => FX_COST.reverbBase + FX_COST.reverbPerSecond * seconds;
 export const FX_RELEASE = 0.06;
 /** Silence bypass (G-4.2): threshold (−120 dBFS) and the quiet time required beyond a section's memory. */
@@ -189,7 +191,7 @@ export function buildRack(context, v, destination, {bpm = 120, delayTime, tailDe
   try {
     if (on('drive')) {
       const shaper = make(context.createWaveShaper());
-      shaper.curve = driveCurve(v['fx.drive']); shaper.oversample = '4x';
+      shaper.curve = driveCurve(v['fx.drive']); shaper.oversample = '2x';
       node.connect(shaper); node = shaper;
     }
     if (on('chorus')) dryWet(v['fx.chorus.mix'], (from, wet) => {

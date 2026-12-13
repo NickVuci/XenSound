@@ -59,6 +59,11 @@ From the 2026-12-13 audio performance audit (`docs/audit-2026-12-13`, branch `au
   retired 1.7 s before its tail timer with the output unchanged (9.5 × 10⁻⁷); a 0.9 s feedback delay
   kept every echo (identical output). Loud reverbs usually reach the modelled tail (−60 dB) before
   −120 dBFS, so for them this changes little: the gain is for quiet, sparse and short material.
+- **Cheaper rack drive** (G-4.5). The effects-rack drive oversamples 2× instead of 4×. Its harmonics
+  below 16 kHz stay within 0.19 dB of the 4× output (sines 220–5500 Hz, drive 0.5–1; no oversampling
+  was 2.86 dB off). Measured in-session, 2× costs 0.57× of 4×, so drive is now charged 8 OVE (was
+  14): the reference 4× measurement × that ratio (`bench/results/fx-drive-2x-2026-12-13.json`;
+  `bench/fx-cost.mjs` now also measures a `drive-4x` reference row).
 
 ## 0.2.0 — 2026-12-12: foundation hardening
 

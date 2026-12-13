@@ -303,7 +303,14 @@ test('every effect stage is charged within 0.8–1.25 of its measured cost (benc
   const {runs} = JSON.parse(readFileSync(new URL('../bench/results/fx-cost-chrome-2026-12-13.json', import.meta.url), 'utf8'));
   const model = row => row.stage === 'reverb' ? reverbCost(row.param) : FX_COST[row.stage];
   for (const run of runs) for (const row of run.rows) {
+    if (row.stage === 'drive') continue;   // measured at 4× oversampling; the 2× drive is pinned below (G-4.5)
     const ratio = row.measuredOVE / model(row);
     assert.ok(ratio >= 0.8 && ratio <= 1.25, row.stage + ' ' + row.param + ': measured ' + row.measuredOVE + ', charged ' + model(row));
   }
+});
+
+test('the 2× rack drive is charged its 4× measurement × the measured 2×/4× ratio (G-4.5)', () => {
+  const d = JSON.parse(readFileSync(new URL('../bench/results/fx-drive-2x-2026-12-13.json', import.meta.url), 'utf8'));
+  const ratio = FX_COST.drive / (d.reference4xOVE * d.medianRatio);
+  assert.ok(ratio >= 0.9 && ratio <= 1.1, 'drive charged ' + FX_COST.drive + ', measured ' + d.reference4xOVE * d.medianRatio);
 });

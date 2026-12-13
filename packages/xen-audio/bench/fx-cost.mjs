@@ -49,12 +49,14 @@ try {
       'fx.delay.time': 0.3, 'fx.delay.feedback': 0.4, 'fx.delay.damping': 6000, 'fx.delay.pingPong': 0.5,
       'fx.reverb.mix': 0, 'fx.reverb.size': 1, 'fx.reverb.damping': 0.5, 'fx.reverb.preDelay': 0, 'fx.trim': 1};
     const cases = [
-      ['drive', 0.5, {'fx.drive': 0.5}], ['chorus', 0.5, {'fx.chorus.mix': 0.5}], ['delay', 0.3, {'fx.delay.mix': 0.3}],
+      ['drive', 0.5, {'fx.drive': 0.5}], ['drive-4x', 0.5, {'fx.drive': 0.5}], ['chorus', 0.5, {'fx.chorus.mix': 0.5}], ['delay', 0.3, {'fx.delay.mix': 0.3}],
       ...[0.5, 1, 2, 3, 4.5, 8].map(size => ['reverb', size, {'fx.reverb.mix': 0.3, 'fx.reverb.size': size}])];
     const rows = [];
     for (const [stage, param, over] of cases) {
       const v = {...off, ...over}, racks = stage === 'reverb' ? 2 : 8;
-      const ms = await measure((ctx, src) => { for (let i = 0; i < racks; i++) src.connect(buildRack(ctx, v, ctx.destination).input); });
+      // drive-4x: the drive as charged before G-4.5 (4× oversampling), the reference for the 2× ratio.
+      const build = ctx => { const r = buildRack(ctx, v, ctx.destination); if (stage === 'drive-4x') r.nodes.find(n => n instanceof WaveShaperNode).oversample = '4x'; return r; };
+      const ms = await measure((ctx, src) => { for (let i = 0; i < racks; i++) src.connect(build(ctx).input); });
       const measuredOVE = (ms - baseline) / (racks * SECONDS) / ove;
       rows.push({stage, param, racks, ms: Math.round(ms), baselineMs: Math.round(baseline), measuredOVE: Math.round(measuredOVE * 100) / 100, modelOVE: Math.round(fxCost(v) * 100) / 100});
     }
