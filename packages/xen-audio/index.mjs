@@ -82,19 +82,12 @@ export function createXenAudioEngine({
   let additionalOutputDelayMs = 0;
   let headroomGain = 1;
   const voices = new Set();
-  // OVE in use, kept incrementally by owner (G-1.6, G-0.2): instrument and Hz voices, effects racks,
-  // and the mixer (any reserveAudioCost caller that does not name an owner).
-  const OWNERS = ['voices', 'racks', 'mixer'];
-  const ove = {voices: 0, racks: 0, mixer: 0}, holders = {voices: 0, racks: 0, mixer: 0};
+  let reservedOVE = 0;
   const pendingHeld = new Set();
   // D-025 extension points: bus routing for instrument voices and Stop listeners (mixer tails).
   let voiceRouter = null;
   const stopListeners = new Set();
   const notifyStop = () => { for (const fn of stopListeners) { try { fn(context); } catch (error) { onError(error); } } };
-  // Group and revision cancellation (pause, seek) for engine-level shared graphs: an effects rack that
-  // only cancelled voices used retires now instead of holding its cost for a tail length (G-1.2).
-  const cancelListeners = new Set();
-  const notifyCancel = what => { for (const fn of cancelListeners) { try { fn(what); } catch (error) { onError(error); } } };
   // Voice groups ('live', 'preview', 'transport', ...) let one source cancel its own
   // sound without touching another. Every group has its own revision so a request
   // started before a cancel can never start audio after it.
@@ -111,25 +104,11 @@ export function createXenAudioEngine({
   // Oscillator voices are {oscillator, gain, gate}; instrument voices list their sources and nodes.
   const voiceSources = voice => voice.sources ?? [voice.oscillator];
   const voiceNodes = voice => voice.nodes ?? [voice.oscillator, voice.gain, voice.gate];
-  const usedBudget = () => ove.voices + ove.racks + ove.mixer;
-  // Sums return to exactly 0 when nothing holds them, so float residue never accumulates.
-  function charge(owner, cost) { ove[owner] += cost; holders[owner]++; }
-  function discharge(owner, cost) { if (--holders[owner] <= 0) { holders[owner] = 0; ove[owner] = 0; } else ove[owner] -= cost; }
-  function addVoice(voice) { voices.add(voice); charge('voices', voice.cost ?? 1); }
-  function removeVoice(voice) { if (voices.delete(voice)) discharge('voices', voice.cost ?? 1); }
-  const round = x => Math.round(x * 100) / 100;
-  /** The budget error names what holds the budget: voices, effects racks and mixer, new work included. */
-  function budgetError(required, extra = {}) {
-    const share = {voices: ove.voices + (extra.voices ?? 0), racks: ove.racks + (extra.racks ?? 0), mixer: ove.mixer + (extra.mixer ?? 0)};
-    const error = new RangeError('Audio cost budget exceeded: needs ' + round(required) + ' OVE, budget is ' + budget + ' OVE (' +
-      OWNERS.map(k => k + ' ' + round(share[k])).join(', ') + ').');
-    error.budgetBreakdown = share;
-    return error;
-  }
+  const usedBudget = () => { let sum = reservedOVE; for (const v of voices) sum += v.cost ?? 1; return sum; };
   function destroyVoice(voice, at = 0) {
     if (voice.ended) return;
     voice.ended = true;
-    removeVoice(voice);
+    voices.delete(voice);
     voice.insert?.release();
     for (const s of voiceSources(voice)) s.onended = null;
     for (const s of voiceSources(voice)) { try { s.stop(at); } catch {} }
@@ -144,54 +123,7 @@ export function createXenAudioEngine({
     for (const g of groups.values()) g.revision++;
     for (const voice of voices) destroyVoice(voice);
   }
-  // ---- Live DSP load meter (G-0.1) ------------------------------------------------------------
-  // Every 500 ms: the audio clock against the wall clock, and AudioContext.playbackStats underruns
-  // where the browser has them. Offline contexts have no live load and are not sampled.
-  const METER_MS = 500, METER_WINDOW = 121; // 60 s of samples
-  let meter = null;
-  const wallMs = () => globalThis.performance?.now?.() ?? Date.now();
-  function playbackStats(ctx) {
-    try { const stats = (ctx?.raw ?? ctx)?.playbackStats; return stats && Number.isFinite(stats.underrunEvents) ? stats : null; }
-    catch { return null; }
-  }
-  function startMeter(ctx) {
-    stopMeter();
-    if (ctx.whenFinished || typeof globalThis.setInterval !== 'function') return;
-    const samples = [];
-    const sample = () => {
-      if (ctx !== context || ctx.state !== 'running') { samples.length = 0; return; }
-      const stats = playbackStats(ctx);
-      samples.push({wall: wallMs(), audio: ctx.currentTime, underruns: stats ? stats.underrunEvents : null});
-      if (samples.length > METER_WINDOW) samples.shift();
-    };
-    const id = globalThis.setInterval(sample, METER_MS);
-    id?.unref?.();
-    meter = {id, samples, sample};
-  }
-  function stopMeter() {
-    if (meter) globalThis.clearInterval(meter.id);
-    meter = null;
-  }
-  /**
-   * {supported, underrunsPerMinute, clockRatio, seconds}: underruns over the last minute (null where
-   * the browser has no playbackStats), and audio seconds per wall second over the last 2 s (1 when
-   * the render thread keeps up). Values are null until two samples exist.
-   */
-  function loadStatus() {
-    const supported = !!context && !context.whenFinished && playbackStats(context) !== null;
-    const s = meter?.samples ?? [];
-    if (s.length < 2) return {supported, underrunsPerMinute: null, clockRatio: null, seconds: 0};
-    const first = s[0], last = s[s.length - 1], recent = s[Math.max(0, s.length - 5)];
-    const span = (last.wall - first.wall) / 1000, recentSpan = (last.wall - recent.wall) / 1000;
-    return {supported,
-      underrunsPerMinute: supported && first.underruns !== null && last.underruns !== null && span > 0
-        ? Math.max(0, last.underruns - first.underruns) * 60 / span : null,
-      clockRatio: recentSpan > 0 ? (last.audio - recent.audio) / recentSpan : null,
-      seconds: span};
-  }
-
   function detachContext() {
-    stopMeter();
     if (stateListener) context?.removeEventListener?.('statechange', stateListener);
     stateListener = null;
     for (const n of [output, limiter, protector, master]) { try { n?.disconnect?.(); } catch {} }
@@ -246,7 +178,6 @@ export function createXenAudioEngine({
         }
       };
       watched.addEventListener?.('statechange', stateListener);
-      startMeter(watched);
     }
     const target = context;
     if (target.state !== 'running') {
@@ -343,10 +274,10 @@ export function createXenAudioEngine({
       group,
       revision: voiceRevision
     };
-    addVoice(voice);
+    voices.add(voice);
     oscillator.onended = () => {
       voice.ended = true;
-      removeVoice(voice);
+      voices.delete(voice);
       oscillator.disconnect();
       gain.disconnect();
       gate.disconnect();
@@ -409,7 +340,6 @@ export function createXenAudioEngine({
     for (const pending of pendingHeld) if (pending.group === groupId) pending.cancel();
     if (!context) return;
     for (const voice of voices) if (voice.group === groupId) silence(voice);
-    notifyCancel({groupId});
   }
 
   function cancelRevision(groupId, voiceRevision) {
@@ -418,7 +348,6 @@ export function createXenAudioEngine({
     if (!context) return;
     for (const voice of voices)
       if (voice.group === groupId && voice.revision === voiceRevision) silence(voice);
-    notifyCancel({groupId, revision: voiceRevision});
   }
 
   // Resolves once the context is running. Call from a user gesture before scheduling.
@@ -575,25 +504,16 @@ export function createXenAudioEngine({
     const live = events.filter(event => event.release > now);
     if (live.length + voices.size > maxVoices)
       throw new RangeError('Audio voice capacity exceeded (' + maxVoices + ').');
-    if (instrumentEvents.length || ove.racks || ove.mixer || direct) {
-      const newVoices = live.reduce((sum, event) => sum + (event.cost ?? 1), 0);
-      // Shared inserts not built yet (effect racks) are charged once each. An engine's insertCost
-      // returns a number (one insert per instance) or {cost, key}, the identity insert() will use, so
-      // a voice routed to a second destination is charged its own rack (G-1.3).
+    if (instrumentEvents.length || reservedOVE || direct) {
+      let required = live.reduce((sum, event) => sum + (event.cost ?? 1), usedBudget());
+      // Shared per-instance inserts not built yet (effect racks) are charged once per instance.
       const pending = new Map();
       for (const event of live) {
-        const name = event.definition && event.definition.engine !== 'basic-oscillator' ? event.definition.engine : null;
-        const engine = name ? findEngine(name) : null;
-        if (!engine?.insertCost) continue;
-        const c = engine.insertCost(resourcesFor(context), event.values, event.instanceId, routeOf(event.busId, direct));
-        const keyed = c !== null && typeof c === 'object';
-        const key = name + '\0' + (keyed ? c.key : event.instanceId);
-        if (!pending.has(key)) pending.set(key, keyed ? c.cost : c);
+        const engine = event.definition && event.definition.engine !== 'basic-oscillator' ? findEngine(event.definition.engine) : null;
+        if (engine?.insertCost && !pending.has(event.instanceId)) pending.set(event.instanceId, engine.insertCost(resourcesFor(context), event.values, event.instanceId));
       }
-      let newRacks = 0;
-      for (const cost of pending.values()) newRacks += cost;
-      const required = usedBudget() + newVoices + newRacks;
-      if (required > budget) throw budgetError(required, {voices: newVoices, racks: newRacks});
+      for (const cost of pending.values()) required += cost;
+      if (required > budget) throw new RangeError('Audio cost budget exceeded: needs ' + required + ' OVE, budget is ' + budget + ' OVE.');
     }
     const tokens = [], created = [];
     try {
@@ -634,8 +554,6 @@ export function createXenAudioEngine({
         reportError(error) { try { onError(error); } catch {} },
         /** Run fn on Stop and on context invalidation (engine-level shared graphs such as effect racks). */
         onStop(fn) { stopListeners.add(fn); return () => stopListeners.delete(fn); },
-        /** Run fn({groupId, revision?}) after cancelGroup / cancelRevision has silenced those voices. */
-        onCancel(fn) { cancelListeners.add(fn); return () => cancelListeners.delete(fn); },
         /** Per-context cache for engine resources (worklet modules, decoded buffers, tables). */
         cache(key, make) {
           if (!cached.has(key)) cached.set(key, make());
@@ -681,8 +599,7 @@ export function createXenAudioEngine({
     let destination = routeOf(busId, direct);
     if (definition.engine === 'basic-oscillator' && !expression) {
       // The OVE budget applies to every instrument voice, held ones included (one basic oscillator voice = 1 OVE).
-      const required = usedBudget() + costPerVoice(definition, values);
-      if (required > budget) throw budgetError(required, {voices: costPerVoice(definition, values)});
+      if (usedBudget() + costPerVoice(definition, values) > budget) throw new RangeError('Audio cost budget exceeded (' + budget + ' OVE).');
       // The original code path, so the result is sample-identical to scheduleFrequencyVoices/startVoiceHz.
       return createVoiceHz(hz, values['osc.wave'], at, dynamic * values['output.level'], LIVE_ATTACK,
         release === null ? undefined : release - at, group, voiceRevision, points, true, inputForVoice ? inputForVoice(destination) : destination);
@@ -692,11 +609,11 @@ export function createXenAudioEngine({
       throw new RangeError('Unsupported synthesis engine ' + definition.engine + ' (' + definition.definitionId + '): import synthesis.mjs.');
     const cost = costPerVoice(definition, values);
     if (voices.size >= maxVoices) throw new RangeError('Audio voice capacity exceeded (' + maxVoices + ').');
-    if (usedBudget() + cost > budget) throw budgetError(usedBudget() + cost, {voices: cost});
+    if (usedBudget() + cost > budget) throw new RangeError('Audio cost budget exceeded (' + budget + ' OVE).');
     // An engine with an `insert` hook (per-instance effects, XenSound Studio) places a shared node
     // between the voice gate and its route; release() counts the voice out when it has ended.
     const insert = registered?.insert ? registered.insert({context, resources: resourcesFor(context), values, instanceId, destination, timing,
-      group, revision: voiceRevision, reserve: reserveAudioCost}) : null;
+      reserve: reserveAudioCost}) : null;
     if (insert) destination = insert.node;
     if (inputForVoice) {
       try { destination = inputForVoice(destination); }
@@ -736,12 +653,12 @@ export function createXenAudioEngine({
     const voice = {sources, nodes: [...built.nodes, ...extra.nodes, ...(modGain ? [modGain] : []), gate], gate, startedAt: at,
       releaseAt: null, ended: false, group, revision: voiceRevision, cost, handle: built, musicalReleaseAt: release,
       extraSources: extra.sources, insert};
-    addVoice(voice);
+    voices.add(voice);
     let remaining = lifetime.length;
     for (const source of lifetime) source.onended = () => {
       if (--remaining > 0 || voice.ended) return;
       voice.ended = true;
-      removeVoice(voice);
+      voices.delete(voice);
       for (const s of extra.sources) { try { s.stop(); } catch {} }
       for (const n of voice.nodes) { try { n.disconnect(); } catch {} }
       insert?.release();
@@ -807,23 +724,16 @@ export function createXenAudioEngine({
     return scheduleVoiceWindow([], list, {groupId, revision: wanted});
   }
 
-  /** Reserve cost outside voices. `owner` is 'mixer' (default) or 'racks' (effects racks). */
-  function reserveAudioCost(cost, owner = 'mixer') {
+  function reserveAudioCost(cost) {
     if (!Number.isFinite(cost) || cost < 0) throw new RangeError('Invalid audio cost.');
-    if (owner !== 'mixer' && owner !== 'racks') throw new RangeError('Audio cost owner must be mixer or racks.');
     const required = usedBudget() + cost;
-    if (required > budget) {
-      const error = budgetError(required, {[owner]: cost});
-      error.message = (owner === 'mixer' ? 'Mixer' : 'Effects rack') + ' needs ' + round(required) + ' OVE, budget is ' + budget + ' OVE' +
-        error.message.slice(error.message.indexOf(' ('));
-      throw error;
-    }
-    charge(owner, cost);
+    if (required > budget) throw new RangeError('Mixer needs ' + required + ' OVE, budget is ' + budget + ' OVE.');
+    reservedOVE += cost;
     let released = false;
     return () => {
       if (released) return;
       released = true;
-      discharge(owner, cost);
+      reservedOVE -= cost;
     };
   }
 
@@ -941,8 +851,7 @@ export function createXenAudioEngine({
     stopAll: stop,
     dispose,
     getStatus: () => ({state: disposed ? 'disposed' : context?.state ?? 'none',
-      clockRevision, activeVoices: voices.size, maxVoices, budget, budgetUsed: usedBudget(),
-      budgetBreakdown: {voices: ove.voices, racks: ove.racks, mixer: ove.mixer}, load: loadStatus(), outputStage,
+      clockRevision, activeVoices: voices.size, maxVoices, budget, budgetUsed: usedBudget(), outputStage,
       outputStageLatencyMs: limiterLatency * 1000}),
     scheduleInstrumentVoices,
     scheduleVoiceWindow,
