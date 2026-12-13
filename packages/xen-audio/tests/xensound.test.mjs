@@ -277,6 +277,9 @@ test('expressions are validated per engine: unknown targets, rhythmic lanes and 
   assert.throws(() => X.validateExpression(add, v, {automation: {'fm.index': {knots: [{t: 0, v: 0}]}}}), /no automation target fm\.index/);
   assert.throws(() => X.validateExpression(X.HYBRID, X.bankEntry('xss.init').preset.values, {automation: {'nope.level': {knots: [{t: 0, v: 0}]}}}), /no automation target/);
   assert.doesNotThrow(() => X.validateExpression(X.HYBRID, X.bankEntry('xss.init').preset.values, {automation: {'fm.index': {knots: [{t: 0, v: 1}]}}}));
+  assert.deepEqual([...X.expressionTargets(X.HYBRID)], ['amp.level', 'pitch.offset', 'filter.cutoff', 'fm.index']);
+  assert.deepEqual([...X.expressionTargets(S.getDefinition('xs.additive', 1))], [...X.expressionTargets(X.HYBRID)], 'retired definitions play on the hybrid engine');
+  assert.deepEqual([...X.expressionTargets(S.BASIC_OSCILLATOR)], [], 'the plain oscillator takes no expression');
   assert.throws(() => X.validateExpression(add, v, {automation: {'pitch.offset': {timeBase: 'rhythmic', knots: [{t: 0, v: 0}]}}}), /realise/);
   assert.throws(() => X.validateExpression(add, v, {modulators: [{type: 'lfo', target: 'pitch.offset', rateHz: 5, depth: 5000}]}), /depth/);
   assert.throws(() => X.validateExpression(add, v, {nominal: {}}), /unknown field/);

@@ -147,11 +147,22 @@ export function validateModulator(m, i) {
   return freeze({...base, envelope: freeze(env)});
 }
 
+const RETIRED = ['xs.subtractive', 'xs.additive', 'xs.fm', 'xs.pm', 'xs.sample'];   // played by the hybrid engine (D-049)
+/**
+ * The expression targets an instrument definition accepts: 'amp.level' (the shell) plus the targets its
+ * engine declares. Retired definitions play on the hybrid engine; a definition without an engine (the
+ * plain oscillator) accepts none.
+ */
+export function expressionTargets(definition) {
+  const engine = findEngine(definition.engine) ?? (RETIRED.includes(definition.definitionId) ? findEngine('xs-hybrid') : null);
+  return engine ? Object.freeze(['amp.level', ...(engine.targets ?? [])]) : Object.freeze([]);
+}
+
 /** Validate an expression against an engine: every target must be exposed by that engine. */
 export function validateExpression(definition, values, expression) {
   const out = {};
-  const declared = findEngine(definition.engine)?.targets ?? [];
-  const supports = path => path in TARGETS && (path === 'amp.level' || declared.includes(path));
+  const declared = expressionTargets(definition);
+  const supports = path => path in TARGETS && declared.includes(path);
   if (expression.automation !== undefined) {
     if (!expression.automation || typeof expression.automation !== 'object') fail('automation must be an object of lanes.');
     const lanes = {};

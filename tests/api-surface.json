@@ -115,6 +115,7 @@
   "effectCost",
   "effectLatency",
   "effectTail",
+  "expressionTargets",
   "framePreview",
   "freeBarSpectrum",
   "fxCost",
