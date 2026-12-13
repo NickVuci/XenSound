@@ -1,0 +1,88 @@
+// Voice pool (audit 2026-12-13, G-5.1) in a real browser. The same notes through per-node voices and
+// through the pool (createXenAudioEngine({voicePool: true})) must sound the same: every hybrid source
+// type, mono and stereo patches, pitch glides, effects sections and buses, upfront and chunked
+// scheduling, and cancellation (the shell's 60 ms fade). Then budget accounting returns to 0, and
+// offline cost per voice is measured for both paths.
+// Browsers: XEN_BROWSERS (default chromium); PLAYWRIGHT_CHANNEL=chrome; PLAYWRIGHT_MODULE shim.
+import {pathToFileURL} from 'node:url';
+import {servePackage} from './serve-package.mjs';
+const playwright = process.env.PLAYWRIGHT_MODULE ? await import(pathToFileURL(process.env.PLAYWRIGHT_MODULE).href) : await import('playwright');
+const engines = (process.env.XEN_BROWSERS ?? 'chromium').split(',').map(s => s.trim()).filter(Boolean);
+let failed = 0;
+for (const engine of engines) {
+  const channel = engine === 'chromium' ? process.env.PLAYWRIGHT_CHANNEL : undefined;
+  const browser = await playwright[engine].launch({headless: true, ...(channel ? {channel} : {})});
+  try {
+    const page = await browser.newPage();
+    page.setDefaultTimeout(0);
+    const base = await servePackage(page);
+    const results = await page.evaluate(async base => {
+      const {createOfflineRender, eventsInWindow} = await import(base + 'offline.mjs');
+      const X = await import(base + 'synthesis.mjs');
+      const {instantiate} = await import(base + 'instruments.mjs');
+      await X.registerReferenceTone('xs.reference-tone');
+      const out = [];
+      const check = (name, ok, value) => out.push({name, ok: !!ok, value});
+      const maxDiff = (a, b) => { let d = 0; for (let i = 0; i < a.length; i++) d = Math.max(d, Math.abs(a[i] - b[i])); return d; };
+      const peak = a => a.reduce((m, x) => Math.max(m, Math.abs(x)), 0);
+      // One preset of each kind: wavetable unison (stereo), additive, PM, sample, and one with effects.
+      const kinds = ['xss.init', 'xss.pad-warm', 'xs.additive-harmonic', 'xs.pm-keys', 'xs.sample-reference', 'xss.vowel-glass'];
+      const presets = kinds.map(id => X.HYBRID_PRESETS.find(p => p.presetId === id)).filter(Boolean);
+      const instances = presets.map((p, i) => instantiate(p, {instanceId: 'p' + i}));
+      let s = 3; const rnd = () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; };
+      const events = Array.from({length: 48}, (_, k) => {
+        const on = 0.05 + rnd() * 3, len = 0.1 + rnd() * 0.8, hz = 110 * 2 ** (rnd() * 3), glide = rnd() < 0.4;
+        return {voiceId: 'v' + k, onsetAudioSeconds: on, releaseAudioSeconds: on + len, instrument: instances[k % instances.length], dynamic: 0.03,
+          ...(k % 3 === 0 ? {busId: 'b' + (k % 2)} : {}),
+          ...(glide ? {pitchCurve: [{offsetSeconds: 0, hz}, {offsetSeconds: len / 2, hz: hz * 1.5}, {offsetSeconds: len, hz: hz * 0.75}]} : {frequencyHz: hz})};
+      }).sort((a, b) => a.onsetAudioSeconds - b.onsetAudioSeconds);
+      async function render(voicePool, {chunked = false, cancelAt = null} = {}) {
+        const r = await createOfflineRender({seconds: 6, channels: 2, engineOptions: {outputLimiter: false, voicePool}});
+        await r.engine.prepareInstruments(instances);
+        const buses = {b0: r.context.createGain(), b1: r.context.createGain()};
+        for (const b of Object.values(buses)) b.connect(r.engine.getMixInput().node);
+        r.engine.setVoiceRouter(id => buses[id]);
+        let status = null;
+        if (cancelAt !== null) r.context.suspend(cancelAt).then(() => { r.engine.cancelGroup('g'); r.context.resume(); });
+        r.context.suspend(5.9).then(() => { status = r.engine.getStatus(); r.context.resume(); });
+        const rendered = chunked
+          ? await r.render({window: (from, to, e) => { const list = eventsInWindow(events, from, to, {sorted: true}); if (list.length) e.scheduleInstrumentVoices(list, {groupId: 'g'}); }, chunkSeconds: 0.5})
+          : (r.engine.scheduleInstrumentVoices(events, {groupId: 'g'}), await r.render());
+        return {channels: rendered.channels, status};
+      }
+      const compare = (a, b) => Math.max(maxDiff(a.channels[0], b.channels[0]), maxDiff(a.channels[1], b.channels[1]));
+      const nodes = await render(false), pool = await render(true);
+      check('pool = per-node voices, upfront (<= 1e-4)', compare(nodes, pool) <= 1e-4 && peak(nodes.channels[0]) > 1e-3,
+        {maxDiff: compare(nodes, pool), peak: peak(nodes.channels[0])});
+      const nodesC = await render(false, {chunked: true}), poolC = await render(true, {chunked: true});
+      check('pool = per-node voices, chunked scheduling (<= 1e-4)', compare(nodesC, poolC) <= 1e-4, {maxDiff: compare(nodesC, poolC)});
+      const nodesX = await render(false, {cancelAt: 1.5}), poolX = await render(true, {cancelAt: 1.5});
+      check('pool = per-node voices with cancelGroup mid-song (fade and kill, <= 1e-4)', compare(nodesX, poolX) <= 1e-4, {maxDiff: compare(nodesX, poolX)});
+      check('pooled voices release their cost when they end', pool.status.budgetBreakdown.voices === 0 && poolX.status.budgetBreakdown.voices === 0,
+        {pool: pool.status.budgetBreakdown, cancelled: poolX.status.budgetBreakdown});
+      // Offline cost per voice-second: 64 held voices of one light and one heavy preset, 4 s.
+      const cost = [];
+      for (const id of ['xss.init', 'xss.lead-saw', 'xs.pm-keys']) {
+        const p = X.HYBRID_PRESETS.find(x => x.presetId === id); if (!p) continue;
+        const inst = instantiate(p, {instanceId: 'c'});
+        const time = async (voicePool, n) => {
+          const r = await createOfflineRender({seconds: 4, channels: 2, engineOptions: {outputLimiter: false, voicePool}});
+          await r.engine.prepareInstruments([inst]);
+          if (n) r.engine.scheduleInstrumentVoices(Array.from({length: n}, (_, k) => ({voiceId: 'c' + k, onsetAudioSeconds: 0, releaseAudioSeconds: 3.9,
+            frequencyHz: 110 * 2 ** ((k % 24) / 12), dynamic: 0.01, instrument: inst})), {groupId: 'c'});
+          const t = performance.now(); await r.render(); return performance.now() - t;
+        };
+        const med = async f => { const xs = []; for (let i = 0; i < 3; i++) xs.push(await f()); return xs.sort((a, b) => a - b)[1]; };
+        await time(true, 8); await time(false, 8);   // warm up
+        const empty = await med(() => time(false, 0)), nodeMs = await med(() => time(false, 64)), poolMs = await med(() => time(true, 64));
+        cost.push({id, nodeUsPerVoiceSecond: Math.round((nodeMs - empty) * 1000 / 256), poolUsPerVoiceSecond: Math.round((poolMs - empty) * 1000 / 256),
+          ratio: +((poolMs - empty) / (nodeMs - empty)).toFixed(3)});
+      }
+      check('offline cost per voice, pool vs per-node (measured)', true, cost);
+      return out;
+    }, base);
+    for (const r of results) { if (!r.ok) failed++; console.log((r.ok ? 'PASS ' : 'FAIL ') + engine + ' ' + r.name + ': ' + JSON.stringify(r.value)); }
+  } finally { await browser.close(); }
+}
+if (failed) { console.error(failed + ' voice pool check(s) failed.'); process.exit(1); }
+console.log('Voice pool verification passed in: ' + engines.join(', '));

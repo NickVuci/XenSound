@@ -89,6 +89,18 @@ From the 2026-12-13 audio performance audit (`docs/audit-2026-12-13`, branch `au
   1 024-knot clock). The kernel reads the shared table offset by the voice's onset; synced delays read
   only the knots the voice covers. Inline clocks still work. In Chrome a shared table sounds like the
   same knots inline (4.8 × 10⁻⁷, tempo-synced LFO and delay on a ramp).
+- **Voice pool** (G-5.1, opt-in). `createXenAudioEngine({voicePool: true})` runs scheduled hybrid
+  voices without expression in one `xs-hybrid-pool` worklet node per destination instead of one
+  AudioWorkletNode (plus a lifetime source and gain) per voice. The kernel and the frequency law are
+  unchanged; start, release and stop are sample frames, the shell's 60 ms fade and cancellation are
+  messages, and ended voices are reported back so their cost is released. Each scheduling call's voices
+  reach a pool through its constructor (exact offline, where port messages can arrive late); live
+  pools then take later voices by message. Held live voices, voices with expression, and
+  `voicePool: false` (the default for this release) keep the per-node path. Chrome: pool = per-node
+  within 1.1 × 10⁻⁵ (upfront, chunked, cancelled mid-song); offline cost per voice 0.63× (`xss.init`),
+  0.66× (`xss.lead-saw`), 0.75× (`xs.pm-keys`); live in a headless Linux container, 256 voices
+  stable vs 128–192 per-node (1.3–2×). Voices are charged the same OVE on both paths for now.
+  `calibrateDevice({voicePool})` probes either path.
 
 ## 0.2.0 — 2026-12-12: foundation hardening
 

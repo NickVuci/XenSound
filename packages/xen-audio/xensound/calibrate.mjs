@@ -38,17 +38,17 @@ export function loadCalibration({storage = globalThis.localStorage, userAgent = 
  * Options: createContext (a live AudioContext, created here by default), steps ([8, 16, … 1024]),
  * settleMs (250) and measureMs (400) per step, maxSeconds (5.5, the whole probe), minClockRatio
  * (0.97), maxUnderruns (1 new underrun event per step is tolerated), storage (localStorage; null to
- * skip saving), onStep(row).
+ * skip saving), onStep(row), voicePool (false: probe the per-node voice path; true: the voice pool, G-5.1).
  */
 export async function calibrateDevice({createContext = () => new (globalThis.AudioContext || globalThis.webkitAudioContext)({latencyHint: 'interactive'}),
   steps = [8, 16, 32, 64, 128, 256, 512, 1024], settleMs = 250, measureMs = 400, maxSeconds = 5.5, minClockRatio = 0.97,
-  maxUnderruns = 1, storage = globalThis.localStorage, onStep = () => {}} = {}) {
+  maxUnderruns = 1, storage = globalThis.localStorage, onStep = () => {}, voicePool = false} = {}) {
   const started = wall();
   const instrument = calibrationInstrument();
   const {definition, values} = resolveVoiceParameters(instrument), voiceOVE = costPerVoice(definition, values);
   const microsPerVoiceSecond = await offlineCost(instrument);
   const context = createContext();
-  const audio = createXenAudioEngine({createContext: () => context, budget: 1e6, maxVoices: 4096, outputLimiter: false});
+  const audio = createXenAudioEngine({createContext: () => context, budget: 1e6, maxVoices: 4096, outputLimiter: false, voicePool});
   const rows = [];
   let stableVoices = 0, live = 0;
   try {
@@ -81,7 +81,7 @@ export async function calibrateDevice({createContext = () => new (globalThis.Aud
   const stable = stableVoices > 0;
   const capacityVoices = stable ? stableVoices : Math.max(1, Math.floor(steps[0] / 2));
   const result = {capacityVoices, capacityOVE: round(capacityVoices * voiceOVE), capacityMicrosPerSecond: Math.round(capacityVoices * microsPerVoiceSecond),
-    microsPerVoiceSecond: round(microsPerVoiceSecond), voiceOVE: round(voiceOVE), stable,
+    microsPerVoiceSecond: round(microsPerVoiceSecond), voiceOVE: round(voiceOVE), stable, voicePool,
     reachedLastStep: stable && stableVoices === steps[steps.length - 1], steps: rows, seconds: round((wall() - started) / 1000),
     userAgent: globalThis.navigator?.userAgent ?? '', date: new Date().toISOString()};
   try { storage?.setItem(CALIBRATION_KEY, JSON.stringify(result)); } catch { /* private mode, quota: not stored */ }

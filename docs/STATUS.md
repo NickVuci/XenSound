@@ -23,6 +23,7 @@ Last updated 2026-12-13 (`dev`, after the performance audit's Phases 0–4 XenSo
 | Effects sections (instance + shared, IR cache, release on cancel, silence bypass, synced delays on the tempo map) | Verified | `render-racks.mjs`, `render-chunked.mjs`, `budget-racks.test.mjs` |
 | Chunked offline rendering (`createOfflineRender().render({window})`) | Verified: equal to upfront within float summation order | `render-chunked.mjs` |
 | Live load meter (`getStatus().load`) and device calibration probe (`calibrateDevice`) | Working; probe accuracy not yet checked on the reference laptop | `budget-racks.test.mjs`, `render-calibrate.mjs` |
+| Voice pool (`voicePool: true`, opt-in): one worklet node per destination for scheduled hybrid voices | Verified against per-node voices (≤ 1.1e-5) | `render-pool.mjs` |
 | Overload policies (`'stop'` default; opt-in `'admit-and-report'`, `'steal-releases'`, every affected voice reported) | Verified: Tidal Prism 1 651 events plays to the end at 512 OVE under both | `budget-racks.test.mjs` |
 
 ## Performance audit 2026-12-13: progress
@@ -35,7 +36,7 @@ The audit is on branch `audit/performance-2026-12-13` (`docs/audit-2026-12-13/`)
 | 2 | Instrument the budget | G-0.1, G-0.2, G-0.3, G-0.5 | XenSound done. XenStudio's warning before Play (G-0.3) is on `perf/xensound-audit`. The calibration settings UI in XenStudio (G-0.5) is not started. |
 | 3 | Fix effects racks | G-2.1, G-4.1, G-4.2, G-2.4, G-1.2 | Done (plus G-4.5, a 2× rack drive charged 8 OVE). G-4.2 helps quiet and sparse material; loud reverbs reach their modelled tail first. |
 | 4 | Cull muted tracks, share the tempo table | G-2.2, G-2.3 | Done: `prepareTempoTable` (23.2 KB → 1.0 KB per voice); XenStudio sends one table per run and culls muted tracks, on `perf/xensound-audit`. |
-| 5 | Centralized polyphonic worklet, then decide on WASM SIMD | G-5.1, G-5.2 | **Next.** Not started. |
+| 5 | Centralized polyphonic worklet, then decide on WASM SIMD | G-5.1, G-5.2 | G-5.1 done, opt-in (`voicePool: true`): same sound within 1.1e-5, offline 0.63–0.75× per voice, live 1.3–2× more voices in a container. To decide: the ≥ 2× live check on the reference laptop, making it the default, charging pooled voices less, then G-5.2 (SIMD) by bench. |
 
 Also done: G-1.3, G-1.4, G-1.5, G-1.6 (correctness), G-3.1 (overload policies). Not started: G-0.4
 (benchmarks in CI), G-3.3 (profiles), G-4.3 (shared sends), G-4.4 (adaptive oversampling), G-6.x.

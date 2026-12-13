@@ -23,6 +23,7 @@ const suites = [
   ['render-racks.mjs', {}],
   ['render-cost-timeline.mjs', {}],
   ['render-calibrate.mjs', {}],
+  ['render-pool.mjs', {}],
   ['calibrate-hybrid.mjs', {}],
   ['lab.mjs', existsSync(lab) ? {XEN_LAB_PORTABLE: lab} : {}],
   ['studio.mjs', existsSync(studio) ? {XEN_STUDIO_PORTABLE: studio} : {}],
