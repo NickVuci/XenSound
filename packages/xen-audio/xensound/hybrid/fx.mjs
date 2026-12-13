@@ -257,15 +257,53 @@ function registry(resources) {
   return r;
 }
 const destinationId = (r, node) => { if (!r.ids.has(node)) r.ids.set(node, r.next++); return r.ids.get(node); };
-const sharedKey = (r, v, destination) => 'shared|' + partKey(v, ['delay', 'reverb']) + '|' + destinationId(r, destination);
-const instanceKey = (r, v, instanceId, destination) => instanceId + '|' + partKey(v, ['drive', 'chorus', 'trim']) + '|' +
-  (sharedActive(v) ? sharedKey(r, v, destination) : destinationId(r, destination));
-/** The sections a voice of this instance uses: [{key, cost, ...}] in signal order (instance, shared). */
-function sectionsFor(r, v, instanceId, destination) {
+// Section identity. `dest` is any stable identity of the destination: the registry numbers nodes,
+// the cost prediction (cost-timeline.mjs) uses bus ids.
+const sharedKey = (v, dest) => 'shared|' + partKey(v, ['delay', 'reverb']) + '|' + dest;
+const instanceKey = (v, instanceId, dest) => instanceId + '|' + partKey(v, ['drive', 'chorus', 'trim']) + '|' +
+  (sharedActive(v) ? sharedKey(v, dest) : dest);
+/** The sections a voice of this instance uses: [{key, cost, parts}] in signal order (instance, shared). */
+function sectionKeys(v, instanceId, dest) {
   const list = [];
-  if (instanceActive(v)) list.push({key: instanceKey(r, v, instanceId, destination), cost: instanceCost(v), parts: 'instance'});
-  if (sharedActive(v)) list.push({key: sharedKey(r, v, destination), cost: sharedCost(v), parts: 'shared'});
+  if (instanceActive(v)) list.push({key: instanceKey(v, instanceId, dest), cost: instanceCost(v), parts: 'instance'});
+  if (sharedActive(v)) list.push({key: sharedKey(v, dest), cost: sharedCost(v), parts: 'shared'});
   return list;
+}
+const sectionsFor = (r, v, instanceId, destination) => sectionKeys(v, instanceId, destinationId(r, destination));
+
+/** A section waits this long after its tail before it retires (voiceOut below). */
+export const FX_IDLE = 0.05;
+
+/** The longest delay time (seconds) a voice with this timing drives its section to: delayPlan's points, or the fixed time. */
+export function longestDelay(v, timing) {
+  const beats = timing?.beats;
+  if (v['fx.delay.sync'] !== 'off' && beats && beats.t.length > 1) {
+    let longest = 0;
+    for (let i = 0; i + 1 < beats.t.length; i++) {
+      const db = beats.b[i + 1] - beats.b[i];
+      if (db > 0) longest = Math.max(longest, delaySeconds(v, 60 * db / (beats.t[i + 1] - beats.t[i])));
+    }
+    if (longest > 0) return longest;
+  }
+  return delaySeconds(v, tempoAt(timing));
+}
+
+/**
+ * The sections a voice of this instance holds, for cost prediction (G-0.3): [{key, cost, tail}] with
+ * the keys insertFx uses (`destination` is a stable id for the voice's destination, such as its bus id)
+ * and the tail a section waits after its last voice ends before it retires (plus FX_IDLE). Pure.
+ */
+export function fxSections(v, instanceId, destination, timing = null) {
+  if (!fxActive(v)) return [];
+  return sectionKeys(v, instanceId, 'd:' + String(destination)).map(({key, cost, parts}) => {
+    let tail = 0;
+    if (parts === 'instance') tail = stage.chorus(v) ? 0.05 : 0;
+    else {
+      if (stage.delay(v)) tail = Math.max(tail, delayTail(v, longestDelay(v, timing)));
+      if (stage.reverb(v)) tail = Math.max(tail, v['fx.reverb.size'] + v['fx.reverb.preDelay']);
+    }
+    return {key, cost, tail};
+  });
 }
 
 /**
@@ -376,7 +414,7 @@ function openSection(r, key, context, values, destination, cost, reserve, option
     },
     voiceOut() {
       if (--this.voices > 0 || retired) return;
-      const at = context.currentTime + this.tail + 0.05;
+      const at = context.currentTime + this.tail + FX_IDLE;
       let cancelled = false;
       idle = () => { cancelled = true; };
       audioTimer(context, destination, at, () => { if (!cancelled && this.voices === 0) this.retire(false); });

@@ -41,6 +41,17 @@ From the 2026-12-13 audio performance audit (`docs/audit-2026-12-13`, branch `au
   together are charged 1 215 OVE (was 1 908). The mixer's reverb keeps its CI calibration (D-034,
   9 OVE per second): the two were measured on different machines and are not yet unified.
 
+- **Predictive cost timeline** (G-0.3). New `projectCostTimeline(events, instruments, {lookahead,
+  budget, mixer, margin, sampleRate, steps})` in `synthesis.mjs` sweeps a run's events before any
+  audio starts: each voice from when the transport schedules it (onset − lookahead, 0.25 s) until its
+  sound ends, each effects section once (same instance and shared keys as the engine) until its tail
+  and idle time after its last voice, and the mixer's reservation. It returns the peak OVE, when it
+  occurs and which note brings it, the first moment the total exceeds `budget`, and the share of
+  effects racks in each. Engines gain two optional pure hooks for it, `voiceEnd` and
+  `insertSections`; `fx.mjs` exports `fxSections` and `FX_IDLE`. In Chrome, against the real engine
+  scheduled like the transport, it is never below what the engine holds at any window, and on four
+  fixtures it predicted every rejection's first crossing within 2.1% (0% on three of five).
+
 ## 0.2.0 — 2026-12-12: foundation hardening
 
 - **Output limiter** ahead of the protector (D-043). Dense chords and full-dynamic notes are turned

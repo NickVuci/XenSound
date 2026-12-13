@@ -150,6 +150,7 @@
   "peakNominal",
   "pitchEffect",
   "pitchTransformExpression",
+  "projectCostTimeline",
   "realiseLane",
   "rederive",
   "registerExpression",

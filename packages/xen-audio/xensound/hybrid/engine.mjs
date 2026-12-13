@@ -12,7 +12,7 @@
 import {loadWorklets, requireWorklets, storeValue, watchWorkletNode} from '../worklets.mjs';
 import {scheduleTrajectory} from '../trajectory.mjs';
 import {hybridCost, hybridTables, hybridTableIds, hybridTail, voiceConfig, requireSampleAssets} from './definition.mjs';
-import {insertFx, pendingFxCost} from './fx.mjs';
+import {insertFx, pendingFxCost, fxSections} from './fx.mjs';
 
 export const HYBRID_STOP_MARGIN = 0.01;
 export const HYBRID_RETUNE_TIME_CONSTANT = 0.008;
@@ -35,6 +35,12 @@ function requireTables(resources, ids) {
   const missing = ids.filter(id => !done?.has(id));
   if (missing.length) throw new Error('XenSound hybrid tables are not loaded in this context (' + missing.join(', ') + '): await prepareInstruments() first.');
 }
+
+// A voice sounds (and holds its cost) until its musical release plus amp.release, a stop margin and
+// two render quanta for the kernel's release ramp.
+const hybridStopTail = (values, sampleRate) => values['amp.release'] + HYBRID_STOP_MARGIN + 256 / sampleRate;
+/** Audio time a scheduled voice stops (its lifetime source ends): what cost prediction (G-0.3) holds it to. */
+export const hybridVoiceEnd = (values, at, release, sampleRate) => Math.max(at, release) + hybridStopTail(values, sampleRate);
 
 /** Kernel clock from the shell's timing: project beat knots re-expressed against the voice's age. */
 export function voiceClock(timing) {
@@ -61,9 +67,9 @@ function buildHybrid(v) {
     const frequency = node.parameters.get('frequency'), gate = node.parameters.get('gate');
     scheduleTrajectory(frequency, hz, points, at, 1);
     gate.setValueAtTime(1, at);
-    const tail = values['amp.release'] + HYBRID_STOP_MARGIN + 256 / sr;
+    const tail = hybridStopTail(values, sr);
     let stopAt = null;
-    if (release !== null) { gate.setValueAtTime(0, Math.max(at, release)); stopAt = Math.max(at, release) + tail; }
+    if (release !== null) { gate.setValueAtTime(0, Math.max(at, release)); stopAt = hybridVoiceEnd(values, at, release, sr); }
     const life = context.createConstantSource();
     life.offset.value = 0;
     nodes.push(life);
@@ -101,4 +107,7 @@ export const HYBRID_ENGINE = Object.freeze({engineId: 'xs-hybrid', engineVersion
   prepare: prepareHybrid,
   build: buildHybrid,
   insert: insertFx,
-  insertCost: pendingFxCost});
+  insertCost: pendingFxCost,
+  // Pure lifetimes for cost prediction (cost-timeline.mjs, G-0.3).
+  voiceEnd: ({values, at, release, sampleRate}) => hybridVoiceEnd(values, at, release, sampleRate),
+  insertSections: ({values, instanceId, destination, timing}) => fxSections(values, instanceId, destination, timing)});
