@@ -14,7 +14,9 @@
 //   trim     output gain (loudness calibration of the patch).
 // Lifetime: a rack counts its voices; when the last voice has ended it waits for its tail and then
 // disconnects and releases its reserved cost. Stop and context invalidation retire every rack with
-// the shell's 60 ms fade (D-011).
+// the shell's 60 ms fade (D-011), and so do cancelGroup / cancelRevision (pause, seek) for a rack
+// whose voices all came from the cancelled group or revision, so its cost does not linger (G-1.2).
+// Reverb impulses are cached per context and (size, damping, preDelay) and shared by racks (G-2.1).
 import {DELAY_BEATS} from './definition.mjs';
 
 export const FX_COST = Object.freeze({drive: 2, chorus: 3, delay: 5, reverbPerSecond: 18, trim: 0});
@@ -76,6 +78,24 @@ export function stereoImpulse(sampleRate, size, damping, preDelay, seed = 'xs-hy
     }
     return out;
   });
+}
+
+// Impulse buffers per context, least recently used first; a ConvolverNode only reads its buffer.
+const IR_CACHE_LIMIT = 16;
+const irCaches = new WeakMap();
+export function impulseBuffer(context, size, damping, preDelay) {
+  const owner = context.raw ?? context;
+  let cache = irCaches.get(owner);
+  if (!cache) irCaches.set(owner, cache = new Map());
+  const key = size + '|' + damping + '|' + preDelay;
+  let buffer = cache.get(key);
+  if (buffer) { cache.delete(key); cache.set(key, buffer); return buffer; }
+  const [l, r] = stereoImpulse(context.sampleRate, size, damping, preDelay);
+  buffer = context.createBuffer(2, l.length, context.sampleRate);
+  buffer.getChannelData(0).set(l); buffer.getChannelData(1).set(r);
+  cache.set(key, buffer);
+  if (cache.size > IR_CACHE_LIMIT) cache.delete(cache.keys().next().value);
+  return buffer;
 }
 
 function driveCurve(amount) {
@@ -143,10 +163,7 @@ export function buildRack(context, v, destination, {bpm = 120} = {}) {
     if (stage.reverb(v)) dryWet(v['fx.reverb.mix'], (from, wet) => {
       const conv = make(context.createConvolver());
       conv.normalize = false;
-      const [l, r] = stereoImpulse(context.sampleRate, v['fx.reverb.size'], v['fx.reverb.damping'], v['fx.reverb.preDelay']);
-      const buffer = context.createBuffer(2, l.length, context.sampleRate);
-      buffer.getChannelData(0).set(l); buffer.getChannelData(1).set(r);
-      conv.buffer = buffer;
+      conv.buffer = impulseBuffer(context, v['fx.reverb.size'], v['fx.reverb.damping'], v['fx.reverb.preDelay']);
       from.connect(conv); conv.connect(wet);
       tail = Math.max(tail, v['fx.reverb.size'] + v['fx.reverb.preDelay']);
     });
@@ -173,36 +190,54 @@ function registry(resources) {
     registries.set(resources.raw, r);
     r.retireAll = () => { for (const rack of [...r.racks.values()]) rack.retire(true); };
     resources.onStop?.(r.retireAll);
+    resources.onCancel?.(({groupId, revision}) => {
+      for (const rack of [...r.racks.values()]) if (rack.ownedBy(groupId, revision)) rack.retire(true);
+    });
   }
   return r;
 }
 const destinationId = (r, node) => { if (!r.ids.has(node)) r.ids.set(node, r.next++); return r.ids.get(node); };
+const rackKey = (r, values, instanceId, destination) => instanceId + '|' + fxKey(values) + '|' + destinationId(r, destination);
 
-/** Cost a voice of this instance adds before admission: the rack's cost when it is not built yet. */
-export function pendingFxCost(resources, values, instanceId) {
+/**
+ * Cost a voice of this instance adds before admission: {key, cost}, where key is the identity of the
+ * rack insertFx will use (instance, effect settings and destination) and cost is 0 when it is built.
+ */
+export function pendingFxCost(resources, values, instanceId, destination) {
   if (!fxActive(values)) return 0;
-  const r = registries.get(resources.raw);
-  const prefix = instanceId + '|' + fxKey(values) + '|';
-  if (r) for (const key of r.racks.keys()) if (key.startsWith(prefix)) return 0;
-  return fxCost(values);
+  const r = registry(resources), key = rackKey(r, values, instanceId, destination);
+  return {key, cost: r.racks.has(key) ? 0 : fxCost(values)};
 }
 
 /**
  * The engine's `insert` hook: {node, release()} where node is what the voice's gate connects to and
  * release() counts the voice out when it has ended (the shell calls it once).
  */
-export function insertFx({context, resources, values, instanceId, destination, timing, reserve}) {
+export function insertFx({context, resources, values, instanceId, destination, timing, group, revision, reserve}) {
   if (!fxActive(values)) return {node: destination, release() {}};
   const r = registry(resources);
-  const key = instanceId + '|' + fxKey(values) + '|' + destinationId(r, destination);
+  const key = rackKey(r, values, instanceId, destination);
   let rack = r.racks.get(key);
   if (!rack) {
-    const release = reserve ? reserve(fxCost(values)) : () => {};
+    const release = reserve ? reserve(fxCost(values), 'racks') : () => {};
     let built;
     try { built = buildRack(context, values, destination, {bpm: tempoAt(timing)}); }
     catch (error) { release(); throw error; }
     let retired = false, idle = null;
+    // The groups and revisions whose voices used the rack since it last went idle (a rack waiting for
+    // its tail keeps the set of the voices that made the tail).
+    const owners = new Map();
     rack = {...built, voices: 0,
+      ownedBy(groupId, rev) {
+        if (owners.size !== 1 || !owners.has(groupId)) return false;
+        const revisions = owners.get(groupId);
+        return rev === undefined || (revisions.size === 1 && revisions.has(rev));
+      },
+      own(groupId, rev) {
+        if (this.voices === 0) owners.clear();
+        if (!owners.has(groupId)) owners.set(groupId, new Set());
+        owners.get(groupId).add(rev);
+      },
       retire(fade) {
         if (retired) return;
         retired = true;
@@ -229,6 +264,7 @@ export function insertFx({context, resources, values, instanceId, destination, t
       }};
     r.racks.set(key, rack);
   }
+  rack.own(group, revision);
   rack.voiceIn();
   let out = false;
   return {node: rack.input, release() { if (!out) { out = true; rack.voiceOut(); } }};
