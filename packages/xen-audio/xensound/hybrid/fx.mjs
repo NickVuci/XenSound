@@ -23,7 +23,13 @@
 // Reverb impulses are cached per context and (size, damping, preDelay) and shared by racks (G-2.1).
 import {DELAY_BEATS} from './definition.mjs';
 
-export const FX_COST = Object.freeze({drive: 2, chorus: 3, delay: 5, reverbPerSecond: 18, trim: 0});
+// Cost in OVE (one basic oscillator voice = 1), measured by bench/fx-cost.mjs: offline render time
+// per rack-second relative to an oscillator voice in the same session (results in bench/results/,
+// audit 2026-12-13 G-2.4; one laptop, Chrome). Reverb is linear in impulse length: reverbBase +
+// reverbPerSecond × seconds. The mixer's reverb keeps its own three-browser CI calibration (D-034,
+// 9 OVE per second) until both are measured on the same machines.
+export const FX_COST = Object.freeze({drive: 14, chorus: 5, delay: 5, reverbBase: 4, reverbPerSecond: 19, trim: 0});
+export const reverbCost = seconds => FX_COST.reverbBase + FX_COST.reverbPerSecond * seconds;
 export const FX_RELEASE = 0.06;
 
 const stage = {
@@ -42,7 +48,7 @@ export function fxCost(v) {
   if (stage.drive(v)) c += FX_COST.drive;
   if (stage.chorus(v)) c += FX_COST.chorus;
   if (stage.delay(v)) c += FX_COST.delay;
-  if (stage.reverb(v)) c += FX_COST.reverbPerSecond * (v['fx.reverb.size'] + v['fx.reverb.preDelay']);
+  if (stage.reverb(v)) c += reverbCost(v['fx.reverb.size'] + v['fx.reverb.preDelay']);
   return c;
 }
 
@@ -137,12 +143,25 @@ function driveCurve(amount) {
   return curve;
 }
 
+// A rack is two sections (G-4.1). The instance section (drive, chorus, trim) is per instrument
+// instance: drive is nonlinear and chorus has its own LFO phase. The shared section (delay, reverb) is
+// linear, so instances whose delay and reverb settings and destination are equal share one: the sum
+// of their inputs through one section equals the sum of separate sections. Trim, a gain, moves ahead
+// of the shared section, which changes nothing for the same reason.
+const PARTS = {all: ['drive', 'chorus', 'delay', 'reverb', 'trim'], instance: ['drive', 'chorus', 'trim'], shared: ['delay', 'reverb']};
+const instanceActive = v => stage.drive(v) || stage.chorus(v) || stage.trim(v);
+const sharedActive = v => stage.delay(v) || stage.reverb(v);
+const instanceCost = v => (stage.drive(v) ? FX_COST.drive : 0) + (stage.chorus(v) ? FX_COST.chorus : 0);
+const sharedCost = v => fxCost(v) - instanceCost(v);
+const partKey = (v, prefixes) => JSON.stringify(Object.keys(v).filter(k => prefixes.some(p => k.startsWith('fx.' + p))).sort().map(k => [k, v[k]]));
+
 /**
- * Build a rack on `context` into `destination`. Returns {input, nodes, sources, gate, tail, delayParams}.
- * delayTime (seconds) overrides the synced or fixed time; tailDelay is the longest delay time the
- * rack will use, for its tail.
+ * Build a rack (or one section of it: parts 'instance' or 'shared') on `context` into `destination`.
+ * Returns {input, nodes, sources, gate, tail, delayParams}. delayTime (seconds) overrides the synced or
+ * fixed time; tailDelay is the longest delay time the rack will use, for its tail.
  */
-export function buildRack(context, v, destination, {bpm = 120, delayTime, tailDelay} = {}) {
+export function buildRack(context, v, destination, {bpm = 120, delayTime, tailDelay, parts = 'all'} = {}) {
+  const use = new Set(PARTS[parts]), on = name => use.has(name) && stage[name](v);
   const nodes = [], sources = [], delayParams = [];
   const make = n => { nodes.push(n); return n; };
   const stereo = n => { n.channelCount = 2; n.channelCountMode = 'explicit'; n.channelInterpretation = 'speakers'; return n; };
@@ -156,12 +175,12 @@ export function buildRack(context, v, destination, {bpm = 120, delayTime, tailDe
     node = out;
   };
   try {
-    if (stage.drive(v)) {
+    if (on('drive')) {
       const shaper = make(context.createWaveShaper());
       shaper.curve = driveCurve(v['fx.drive']); shaper.oversample = '4x';
       node.connect(shaper); node = shaper;
     }
-    if (stage.chorus(v)) dryWet(v['fx.chorus.mix'], (from, wet) => {
+    if (on('chorus')) dryWet(v['fx.chorus.mix'], (from, wet) => {
       const split = make(context.createChannelSplitter(2)), merge = make(context.createChannelMerger(2));
       const lfo = make(context.createOscillator()), inv = make(context.createGain());
       lfo.frequency.value = v['fx.chorus.rate']; inv.gain.value = -1;
@@ -177,7 +196,11 @@ export function buildRack(context, v, destination, {bpm = 120, delayTime, tailDe
       lfo.start(); sources.push(lfo);
       tail = Math.max(tail, 0.05);
     });
-    if (stage.delay(v)) dryWet(v['fx.delay.mix'], (from, wet) => {
+    // In an instance section trim comes last of its stages, ahead of the shared section.
+    const trimHere = use.has('trim') && parts === 'instance';
+    const trimNode = () => { const trim = make(context.createGain()); trim.gain.value = v['fx.trim']; node.connect(trim); node = trim; };
+    if (trimHere) trimNode();
+    if (on('delay')) dryWet(v['fx.delay.mix'], (from, wet) => {
       const t = delayTime ?? delaySeconds(v, bpm), fb = v['fx.delay.feedback'], pp = v['fx.delay.pingPong'];
       const split = make(context.createChannelSplitter(2)), merge = make(context.createChannelMerger(2));
       from.connect(split);
@@ -198,16 +221,15 @@ export function buildRack(context, v, destination, {bpm = 120, delayTime, tailDe
       merge.connect(wet);
       tail = Math.max(tail, delayTail(v, Math.max(t, tailDelay ?? 0)));
     });
-    if (stage.reverb(v)) dryWet(v['fx.reverb.mix'], (from, wet) => {
+    if (on('reverb')) dryWet(v['fx.reverb.mix'], (from, wet) => {
       const conv = make(context.createConvolver());
       conv.normalize = false;
       conv.buffer = impulseBuffer(context, v['fx.reverb.size'], v['fx.reverb.damping'], v['fx.reverb.preDelay']);
       from.connect(conv); conv.connect(wet);
       tail = Math.max(tail, v['fx.reverb.size'] + v['fx.reverb.preDelay']);
     });
-    const trim = make(context.createGain());
-    trim.gain.value = v['fx.trim'];
-    node.connect(trim); trim.connect(gate); gate.connect(destination);
+    if (parts === 'all') trimNode();
+    node.connect(gate); gate.connect(destination);
     return {input, nodes, sources, gate, tail, delayParams};
   } catch (error) {
     for (const s of sources) { try { s.stop(); } catch {} }
@@ -217,8 +239,8 @@ export function buildRack(context, v, destination, {bpm = 120, delayTime, tailDe
 }
 
 /**
- * Rack registry per context: insert() returns the node a voice connects to (the rack input, or the
- * destination itself when the patch has no active effects) and counts the voice in.
+ * Section registry per context: insert() returns the node a voice connects to (the first section's
+ * input, or the destination itself when the patch has no active effects) and counts the voice in.
  */
 const registries = new WeakMap();
 function registry(resources) {
@@ -235,16 +257,25 @@ function registry(resources) {
   return r;
 }
 const destinationId = (r, node) => { if (!r.ids.has(node)) r.ids.set(node, r.next++); return r.ids.get(node); };
-const rackKey = (r, values, instanceId, destination) => instanceId + '|' + fxKey(values) + '|' + destinationId(r, destination);
+const sharedKey = (r, v, destination) => 'shared|' + partKey(v, ['delay', 'reverb']) + '|' + destinationId(r, destination);
+const instanceKey = (r, v, instanceId, destination) => instanceId + '|' + partKey(v, ['drive', 'chorus', 'trim']) + '|' +
+  (sharedActive(v) ? sharedKey(r, v, destination) : destinationId(r, destination));
+/** The sections a voice of this instance uses: [{key, cost, ...}] in signal order (instance, shared). */
+function sectionsFor(r, v, instanceId, destination) {
+  const list = [];
+  if (instanceActive(v)) list.push({key: instanceKey(r, v, instanceId, destination), cost: instanceCost(v), parts: 'instance'});
+  if (sharedActive(v)) list.push({key: sharedKey(r, v, destination), cost: sharedCost(v), parts: 'shared'});
+  return list;
+}
 
 /**
- * Cost a voice of this instance adds before admission: {key, cost}, where key is the identity of the
- * rack insertFx will use (instance, effect settings and destination) and cost is 0 when it is built.
+ * Cost a voice of this instance adds before admission: [{key, cost}] for its sections, where key is
+ * the identity insertFx will use and cost is 0 for a section already built.
  */
 export function pendingFxCost(resources, values, instanceId, destination) {
   if (!fxActive(values)) return 0;
-  const r = registry(resources), key = rackKey(r, values, instanceId, destination);
-  return {key, cost: r.racks.has(key) ? 0 : fxCost(values)};
+  const r = registry(resources);
+  return sectionsFor(r, values, instanceId, destination).map(({key, cost}) => ({key, cost: r.racks.has(key) ? 0 : cost}));
 }
 
 /**
@@ -254,102 +285,118 @@ export function pendingFxCost(resources, values, instanceId, destination) {
 export function insertFx({context, resources, values, instanceId, destination, timing, at, group, revision, reserve}) {
   if (!fxActive(values)) return {node: destination, release() {}};
   const r = registry(resources);
-  const key = rackKey(r, values, instanceId, destination);
-  let rack = r.racks.get(key);
   const plan = delayPlan(values, timing, at);
-  if (!rack) {
-    const release = reserve ? reserve(fxCost(values), 'racks') : () => {};
-    let built;
-    try {
-      built = buildRack(context, values, destination, plan
-        ? {delayTime: delayAt(plan.points, context.currentTime), tailDelay: Math.max(...plan.points.map(p => p[1]))}
-        : {bpm: tempoAt(timing)});
+  const [first, second] = sectionsFor(r, values, instanceId, destination);
+  const specs = second ? [second, first] : [first];   // build back to front: the shared section first
+  const opened = [];
+  let target = destination;
+  try {
+    for (const spec of specs) {
+      let section = r.racks.get(spec.key);
+      // An instance section whose shared section was retired and replaced is rebuilt with it.
+      if (section && section.next !== (opened[0] ?? null)) { section.retire(false); section = null; }
+      if (!section) {
+        const options = spec.parts === 'shared' && plan
+          ? {delayTime: delayAt(plan.points, context.currentTime), tailDelay: Math.max(...plan.points.map(p => p[1]))}
+          : {bpm: tempoAt(timing)};
+        section = openSection(r, spec.key, context, values, target, spec.cost, reserve, {...options, parts: spec.parts});
+        section.next = opened[0] ?? null;
+      }
+      opened.unshift(section);
+      target = section.input;
     }
-    catch (error) { release(); throw error; }
-    let retired = false, idle = null;
-    // The groups and revisions whose voices used the rack since it last went idle (a rack waiting for
-    // its tail keeps the set of the voices that made the tail).
-    const owners = new Map();
-    rack = {...built, voices: 0,
-      ownedBy(groupId, rev) {
-        if (owners.size !== 1 || !owners.has(groupId)) return false;
-        const revisions = owners.get(groupId);
-        return rev === undefined || (revisions.size === 1 && revisions.has(rev));
-      },
-      own(groupId, rev) {
-        if (this.voices === 0) owners.clear();
-        if (!owners.has(groupId)) owners.set(groupId, new Set());
-        owners.get(groupId).add(rev);
-      },
-      retire(fade) {
-        if (retired) return;
-        retired = true;
-        r.racks.delete(key);
-        release();
-        const destroy = () => {
-          for (const s of built.sources) { try { s.stop(); } catch {} }
-          for (const n of built.nodes) { try { n.disconnect(); } catch {} }
-        };
-        if (!fade || context.state !== 'running') { destroy(); return; }
-        const now = context.currentTime;
-        built.gate.gain.cancelScheduledValues(now);
-        built.gate.gain.setValueAtTime(built.gate.gain.value, now);
-        built.gate.gain.linearRampToValueAtTime(0, now + FX_RELEASE);
-        timer(now + FX_RELEASE + 0.02, destroy);
-      },
-      voiceIn() { this.voices++; if (idle) { idle(); idle = null; } },
-      // Synced delay along the tempo map: the same piecewise-linear curve from now on, whenever the
-      // rack was built. A later voice extends it past what is scheduled; a new project-to-audio
-      // mapping (a seek that reuses the rack) restarts it from now.
-      follow(next) {
-        if (!next || !built.delayParams.length) return;
-        const now = context.currentTime;
-        if (this.plan === null || Math.abs(next.offset - this.plan.offset) > 1e-6) {
-          const value = delayAt(next.points, now);
-          for (const p of built.delayParams) {
-            if (this.plan !== null) { if (p.cancelAndHoldAtTime) p.cancelAndHoldAtTime(now); else p.cancelScheduledValues(now); }
-            p.setValueAtTime(value, now);
-          }
-          this.plan = {offset: next.offset, until: now};
-        }
-        let longest = 0;
-        for (const [t, d] of next.points) {
-          if (t <= this.plan.until) continue;
-          for (const p of built.delayParams) p.linearRampToValueAtTime(d, t);
-          this.plan.until = t;
-          longest = Math.max(longest, d);
-        }
-        this.tail = Math.max(this.tail, delayTail(values, longest));
-      },
-      plan: null,
-      voiceOut() {
-        if (--this.voices > 0 || retired) return;
-        const at = context.currentTime + this.tail + 0.05;
-        let cancelled = false;
-        idle = () => { cancelled = true; };
-        timer(at, () => { if (!cancelled && this.voices === 0) this.retire(false); });
-      }};
-    r.racks.set(key, rack);
+  } catch (error) {
+    for (const section of opened) if (section.voices === 0) section.retire(false);
+    throw error;
   }
-  rack.own(group, revision);
-  rack.follow(plan);
-  rack.voiceIn();
+  for (const section of opened) { section.own(group, revision); section.follow(plan); section.voiceIn(); }
   let out = false;
-  return {node: rack.input, release() { if (!out) { out = true; rack.voiceOut(); } }};
+  return {node: opened[0].input, release() { if (!out) { out = true; for (const section of opened) section.voiceOut(); } }};
+}
 
-  function timer(at, fn) {
-    // Audio-clock timer (offline contexts render faster than wall time). A finished offline render
-    // never fires another event (Firefox can dispatch "ended" events after completion), so run fn
-    // now, or when the render completes, instead of never.
-    if (context.finished || (context.raw ?? context).state === 'closed') { fn(); return; }
-    const t = context.createConstantSource(), silent = context.createGain();
-    silent.gain.value = 0;
-    t.connect(silent); silent.connect(destination);
-    let done = false, unhook = () => {};
-    const finish = () => { if (done) return; done = true; unhook(); try { t.disconnect(); silent.disconnect(); } catch {} fn(); };
-    // Offline: if the render completes before this source ends, finish then.
-    if (context.whenFinished) unhook = context.whenFinished(finish);
-    if (t.addEventListener) t.addEventListener('ended', finish); else t.onended = finish;
-    t.start(); t.stop(Math.max(at, context.currentTime));
-  }
+function openSection(r, key, context, values, destination, cost, reserve, options) {
+  const release = reserve ? reserve(cost, 'racks') : () => {};
+  let built;
+  try { built = buildRack(context, values, destination, options); }
+  catch (error) { release(); throw error; }
+  let retired = false, idle = null;
+  // The groups and revisions whose voices used the section since it last went idle (a section waiting
+  // for its tail keeps the set of the voices that made the tail).
+  const owners = new Map();
+  const section = {...built, voices: 0, plan: null, next: null,
+    ownedBy(groupId, rev) {
+      if (owners.size !== 1 || !owners.has(groupId)) return false;
+      const revisions = owners.get(groupId);
+      return rev === undefined || (revisions.size === 1 && revisions.has(rev));
+    },
+    own(groupId, rev) {
+      if (this.voices === 0) owners.clear();
+      if (!owners.has(groupId)) owners.set(groupId, new Set());
+      owners.get(groupId).add(rev);
+    },
+    retire(fade) {
+      if (retired) return;
+      retired = true;
+      if (r.racks.get(key) === section) r.racks.delete(key);
+      release();
+      const destroy = () => {
+        for (const s of built.sources) { try { s.stop(); } catch {} }
+        for (const n of built.nodes) { try { n.disconnect(); } catch {} }
+      };
+      if (!fade || context.state !== 'running') { destroy(); return; }
+      const now = context.currentTime;
+      built.gate.gain.cancelScheduledValues(now);
+      built.gate.gain.setValueAtTime(built.gate.gain.value, now);
+      built.gate.gain.linearRampToValueAtTime(0, now + FX_RELEASE);
+      audioTimer(context, destination, now + FX_RELEASE + 0.02, destroy);
+    },
+    voiceIn() { this.voices++; if (idle) { idle(); idle = null; } },
+    // Synced delay along the tempo map: the same piecewise-linear curve from now on, whenever the
+    // section was built. A later voice extends it past what is scheduled; a new project-to-audio
+    // mapping (a seek that reuses the section) restarts it from now.
+    follow(next) {
+      if (!next || !built.delayParams.length) return;
+      const now = context.currentTime;
+      if (this.plan === null || Math.abs(next.offset - this.plan.offset) > 1e-6) {
+        const value = delayAt(next.points, now);
+        for (const p of built.delayParams) {
+          if (this.plan !== null) { if (p.cancelAndHoldAtTime) p.cancelAndHoldAtTime(now); else p.cancelScheduledValues(now); }
+          p.setValueAtTime(value, now);
+        }
+        this.plan = {offset: next.offset, until: now};
+      }
+      let longest = 0;
+      for (const [t, d] of next.points) {
+        if (t <= this.plan.until) continue;
+        for (const p of built.delayParams) p.linearRampToValueAtTime(d, t);
+        this.plan.until = t;
+        longest = Math.max(longest, d);
+      }
+      this.tail = Math.max(this.tail, delayTail(values, longest));
+    },
+    voiceOut() {
+      if (--this.voices > 0 || retired) return;
+      const at = context.currentTime + this.tail + 0.05;
+      let cancelled = false;
+      idle = () => { cancelled = true; };
+      audioTimer(context, destination, at, () => { if (!cancelled && this.voices === 0) this.retire(false); });
+    }};
+  r.racks.set(key, section);
+  return section;
+}
+
+function audioTimer(context, destination, at, fn) {
+  // Audio-clock timer (offline contexts render faster than wall time). A finished offline render
+  // never fires another event (Firefox can dispatch "ended" events after completion), so run fn
+  // now, or when the render completes, instead of never.
+  if (context.finished || (context.raw ?? context).state === 'closed') { fn(); return; }
+  const t = context.createConstantSource(), silent = context.createGain();
+  silent.gain.value = 0;
+  t.connect(silent); silent.connect(destination);
+  let done = false, unhook = () => {};
+  const finish = () => { if (done) return; done = true; unhook(); try { t.disconnect(); silent.disconnect(); } catch {} fn(); };
+  // Offline: if the render completes before this source ends, finish then.
+  if (context.whenFinished) unhook = context.whenFinished(finish);
+  if (t.addEventListener) t.addEventListener('ended', finish); else t.onended = finish;
+  t.start(); t.stop(Math.max(at, context.currentTime));
 }

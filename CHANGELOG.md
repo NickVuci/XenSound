@@ -29,6 +29,17 @@ From the 2026-12-13 audio performance audit (`docs/audit-2026-12-13`, branch `au
   0.09). Echoes glide in pitch while the tempo ramps. Racks agree exactly where their voices' clock
   samples coincide, otherwise within the clock's 0.1 s tempo sampling. The engine's `insert` hook
   now also receives `at`, the audio time the voice starts.
+- **Shared effects sections** (G-4.1). A rack is now an instance section (drive, chorus, trim) and a
+  shared section (delay, reverb). Instruments with the same delay and reverb settings and destination
+  share one shared section, charged once. In Chrome, two instruments through one shared section equal
+  each rendered alone and summed (4.8 × 10⁻⁷); moving trim ahead of delay and reverb changes the output
+  by 5 × 10⁻⁷. Across the bank's 51 rack presets: 34 sections instead of 51 racks.
+- **Measured effect costs** (G-2.4). New `bench/fx-cost.mjs` measures each stage against an oscillator
+  voice in the same session (results in `bench/results/`). Rack costs are now drive 14 OVE (was 2),
+  chorus 5 (was 3), delay 5, and reverb 4 + 19 per second of impulse (was 18 per second); every stage
+  is within 0.8–1.25 of its measurement on Chrome, pinned by a test. With sharing, the 51 rack presets
+  together are charged 1 215 OVE (was 1 908). The mixer's reverb keeps its CI calibration (D-034,
+  9 OVE per second): the two were measured on different machines and are not yet unified.
 
 ## 0.2.0 — 2026-12-12: foundation hardening
 

@@ -20,6 +20,7 @@ const suites = [
   ['render-hybrid.mjs', {}],
   ['render-limiter.mjs', {}],
   ['render-chunked.mjs', {}],
+  ['render-racks.mjs', {}],
   ['calibrate-hybrid.mjs', {}],
   ['lab.mjs', existsSync(lab) ? {XEN_LAB_PORTABLE: lab} : {}],
   ['studio.mjs', existsSync(studio) ? {XEN_STUDIO_PORTABLE: studio} : {}],

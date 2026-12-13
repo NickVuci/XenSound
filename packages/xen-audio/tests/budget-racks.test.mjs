@@ -31,7 +31,7 @@ function fixture({budget = 512, stats} = {}) {
     exponentialRampToValueAtTime(v, t) { this.events.push(['exp', v, t]); }, setValueCurveAtTime(c, t) { this.events.push(['curve', t]); },
     cancelScheduledValues(t) { this.events.push(['cancel', t]); }, setTargetAtTime(v, t) { this.events.push(['target', v, t]); }});
   const node = (kind, extra = {}) => {
-    const n = Object.assign({kind, disconnected: false, connect() {}, disconnect() { this.disconnected = true; }}, extra);
+    const n = Object.assign({kind, disconnected: false, to: [], connect(x) { this.to.push(x); }, disconnect() { this.disconnected = true; }}, extra);
     nodes.push(n);
     return n;
   };
@@ -66,6 +66,8 @@ function fixture({budget = 512, stats} = {}) {
 
 const reverb = {'fx.reverb.mix': 0.3, 'fx.reverb.size': 1, 'fx.reverb.preDelay': 0};
 const RACK = fxCost({...HYBRID.defaults ?? {}, ...reverb, 'fx.reverb.damping': 0.5});
+// Reverb settings that differ only in mix: same cost and impulse, but not shareable (G-4.1).
+const variant = i => ({...reverb, 'fx.reverb.mix': 0.3 + 0.01 * i});
 const make = (id, values = reverb) => instantiate({definition: {id: 'xs.hybrid', version: 1}, values}, {instanceId: id});
 const ev = (id, instrument, extra = {}) => ({voiceId: id, onsetAudioSeconds: 11, releaseAudioSeconds: 12, frequencyHz: 220,
   instrument, dynamic: 0.14, ...extra});
@@ -91,7 +93,7 @@ test('the rejection names the rack share and carries the breakdown (G-0.2)', asy
   const f = fixture({budget: RACK + VOICE_COST + 1}); await f.audio.prepare();
   const nodesBefore = f.nodes.length;
   let error;
-  try { f.audio.scheduleInstrumentVoices([ev('1', make('a')), ev('2', make('b'))], {groupId: 't'}); } catch (e) { error = e; }
+  try { f.audio.scheduleInstrumentVoices([ev('1', make('a')), ev('2', make('b', variant(1)))], {groupId: 't'}); } catch (e) { error = e; }
   assert.match(error?.message ?? '', /Audio cost budget exceeded: needs [\d.]+ OVE, budget is [\d.]+ OVE \(voices 8, racks [\d.]+, mixer 0\)\./);
   assert.deepEqual(error.budgetBreakdown, {voices: 2 * VOICE_COST, racks: 2 * RACK, mixer: 0});
   assert.equal(f.nodes.length, nodesBefore, 'nothing was built');
@@ -116,7 +118,7 @@ test('a voice routed to a second destination is charged its own rack in the pref
 
 test('cancelGroup and cancelRevision retire racks only their voices used, with the 60 ms fade (G-1.2)', async () => {
   const f = fixture(); await f.audio.prepare();
-  const a = make('a'), b = make('b');
+  const a = make('a'), b = make('b', variant(1));
   f.audio.scheduleInstrumentVoices([ev('1', a)], {groupId: 'transport'});
   f.audio.scheduleInstrumentVoices([ev('2', b)], {groupId: 'transport'});
   f.audio.startInstrumentVoice(220, b, {groupId: 'live'});   // b's rack is shared with a held note
@@ -138,7 +140,7 @@ test('cancelGroup and cancelRevision retire racks only their voices used, with t
 
 test('repeated seeks never hold more rack cost than one play (G-1.2)', async () => {
   const f = fixture(); await f.audio.prepare();
-  const instruments = Array.from({length: 6}, (_, i) => make('i' + i));
+  const instruments = Array.from({length: 6}, (_, i) => make('i' + i, variant(i)));
   let peak = 0;
   for (let seek = 0; seek < 20; seek++) {
     // A new destination per run (XenStudio builds a mixer per run) makes new racks each time.
@@ -154,7 +156,7 @@ test('repeated seeks never hold more rack cost than one play (G-1.2)', async () 
 
 test('reverb impulses are built once per context and settings and shared by racks (G-2.1)', async () => {
   const f = fixture(); await f.audio.prepare();
-  f.audio.scheduleInstrumentVoices(['a', 'b', 'c'].map(id => ev(id, make(id))), {groupId: 't'});
+  f.audio.scheduleInstrumentVoices(['a', 'b', 'c'].map((id, i) => ev(id, make(id, variant(i)))), {groupId: 't'});
   f.audio.scheduleInstrumentVoices([ev('d', make('d', {...reverb, 'fx.reverb.size': 2}))], {groupId: 't'});
   const convolvers = f.nodes.filter(n => n.kind === 'convolver');
   assert.equal(convolvers.length, 4);
@@ -162,7 +164,7 @@ test('reverb impulses are built once per context and settings and shared by rack
   assert.equal(f.buffers.length, 2);
   // Rebuilding after Stop reuses the cached impulse.
   f.audio.stopAll();
-  f.audio.scheduleInstrumentVoices([ev('e', make('a'))], {groupId: 't'});
+  f.audio.scheduleInstrumentVoices([ev('e', make('a', variant(0)))], {groupId: 't'});
   assert.equal(f.buffers.length, 2);
   assert.equal(f.nodes.filter(n => n.kind === 'convolver').at(-1).buffer, convolvers[0].buffer);
 });
@@ -251,4 +253,57 @@ test('a voice without a beat clock keeps a fixed delay time (fallback tempo)', a
   const [events] = delayEvents(f);
   assert.deepEqual(events, []);
   assert.equal(f.nodes.find(n => n.kind === 'delay').delayTime.value, 30 / 90);
+});
+
+// ---- G-4.1: instances with equal delay and reverb settings share one section --------------------
+const chorus = {...reverb, 'fx.chorus.mix': 0.5}, trimmed = {...reverb, 'fx.trim': 0.5};
+const CHORUS = fxCost({...reverb, 'fx.chorus.mix': 0.5}) - RACK;
+
+test('instances with the same delay and reverb share one section; drive, chorus and trim stay per instance (G-4.1)', async () => {
+  const f = fixture(); await f.audio.prepare();
+  f.audio.scheduleInstrumentVoices([ev('1', make('plain')), ev('2', make('chorus', chorus)), ev('3', make('trim', trimmed)), ev('4', make('other', variant(1)))], {groupId: 't'});
+  assert.equal(f.nodes.filter(n => n.kind === 'convolver').length, 2, 'one shared reverb for three instances, one for the different mix');
+  assert.equal(f.audio.getStatus().budgetBreakdown.racks, 2 * RACK + CHORUS, 'charged once per section');
+  // The trim instance's gain sits in its own section, ahead of the shared reverb.
+  const trim = f.nodes.find(n => n.kind === 'gain' && n.gain.value === 0.5);
+  assert.ok(trim, 'trim is applied in the instance section');
+  const shared = f.nodes.find(n => n.kind === 'convolver');
+  assert.ok(f.nodes.filter(n => n.to.includes(shared)).length === 1, 'one path into the shared convolver');
+  f.audio.stopAll(); endAll(f);
+  assert.equal(f.audio.getStatus().budgetBreakdown.racks, 0);
+});
+
+test('the preflight charges a shared section once for the whole batch, and per destination (G-4.1, G-1.3)', async () => {
+  const f = fixture({budget: RACK + 3 * VOICE_COST}); await f.audio.prepare();
+  const buses = {x: f.ctx.createGain(), y: f.ctx.createGain()};
+  f.audio.setVoiceRouter(id => buses[id]);
+  f.audio.scheduleInstrumentVoices(['a', 'b', 'c'].map(id => ev(id, make(id), {busId: 'x'})), {groupId: 't'});
+  assert.equal(f.audio.getStatus().budgetUsed, RACK + 3 * VOICE_COST);
+  const g = fixture({budget: 2 * RACK + 2 * VOICE_COST - 1}); await g.audio.prepare();
+  const other = {x: g.ctx.createGain(), y: g.ctx.createGain()};
+  g.audio.setVoiceRouter(id => other[id]);
+  assert.throws(() => g.audio.scheduleInstrumentVoices([ev('a', make('a'), {busId: 'x'}), ev('b', make('b'), {busId: 'y'})], {groupId: 't'}),
+    /Audio cost budget exceeded/, 'two destinations, two shared sections');
+});
+
+test('cancelling one group keeps a shared section another group still uses (G-4.1, G-1.2)', async () => {
+  const f = fixture(); await f.audio.prepare();
+  f.audio.scheduleInstrumentVoices([ev('1', make('chorus', chorus))], {groupId: 'transport'});
+  f.audio.startInstrumentVoice(220, make('plain'), {groupId: 'live'});
+  assert.equal(f.audio.getStatus().budgetBreakdown.racks, RACK + CHORUS);
+  f.audio.cancelGroup('transport');
+  assert.equal(f.audio.getStatus().budgetBreakdown.racks, RACK, 'the chorus section retires, the shared reverb keeps feeding the live note');
+  assert.deepEqual(f.errors, []);
+});
+
+// ---- G-2.4: effect coefficients match the latest measurement -------------------------------------
+import {readFileSync} from 'node:fs';
+import {FX_COST, reverbCost} from '../xensound/hybrid/fx.mjs';
+test('every effect stage is charged within 0.8–1.25 of its measured cost (bench/results, G-2.4)', () => {
+  const {runs} = JSON.parse(readFileSync(new URL('../bench/results/fx-cost-chrome-2026-12-13.json', import.meta.url), 'utf8'));
+  const model = row => row.stage === 'reverb' ? reverbCost(row.param) : FX_COST[row.stage];
+  for (const run of runs) for (const row of run.rows) {
+    const ratio = row.measuredOVE / model(row);
+    assert.ok(ratio >= 0.8 && ratio <= 1.25, row.stage + ' ' + row.param + ': measured ' + row.measuredOVE + ', charged ' + model(row));
+  }
 });

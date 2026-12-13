@@ -1,0 +1,85 @@
+// Shared effects sections (audit 2026-12-13, G-4.1) in real browsers: instances with equal delay and
+// reverb settings share one section, and that changes nothing audible. (1) Two instances rendered
+// together equal the sum of each rendered alone. (2) The instance + shared split of a rack (trim moved
+// ahead of the delay and reverb) equals the single-chain rack.
+// Browsers: XEN_BROWSERS=chromium,firefox,webkit (default chromium). PLAYWRIGHT_CHANNEL=chrome uses
+// an installed Chrome instead of Playwright's Chromium.
+import {pathToFileURL} from 'node:url';
+import {servePackage} from './serve-package.mjs';
+const playwright = process.env.PLAYWRIGHT_MODULE
+  ? await import(pathToFileURL(process.env.PLAYWRIGHT_MODULE).href)
+  : await import('playwright');
+const engines = (process.env.XEN_BROWSERS ?? 'chromium').split(',').map(s => s.trim()).filter(Boolean);
+let failed = 0;
+
+async function run(engine) {
+  const channel = engine === 'chromium' ? process.env.PLAYWRIGHT_CHANNEL : undefined;
+  const browser = await playwright[engine].launch({headless: true, ...(channel ? {channel} : {})});
+  try {
+    const page = await browser.newPage();
+    const base = await servePackage(page);
+    return await page.evaluate(async base => {
+      const {createOfflineRender} = await import(base + 'offline.mjs');
+      const X = await import(base + 'synthesis.mjs');
+      const {instantiate} = await import(base + 'instruments.mjs');
+      const {buildRack} = await import(base + 'xensound/hybrid/fx.mjs');
+      const results = [];
+      const check = (name, ok, value) => results.push({name, ok: !!ok, value});
+      const maxDiff = (a, b) => { let d = 0; for (let i = 0; i < a.length; i++) d = Math.max(d, Math.abs(a[i] - b[i])); return d; };
+      const peak = a => a.reduce((m, x) => Math.max(m, Math.abs(x)), 0);
+      const SR = 48000;
+      const dry = X.HYBRID_BANK.find(e => !Object.keys(e.preset.values).some(k => /^fx\.(chorus|delay|reverb)\.mix$/.test(k) && e.preset.values[k] > 0)).preset.values;
+      const fx = {'fx.delay.mix': 0.3, 'fx.delay.sync': 'off', 'fx.delay.time': 0.23, 'fx.delay.feedback': 0.4, 'fx.reverb.mix': 0.35, 'fx.reverb.size': 1.2};
+      const make = (id, extra) => instantiate({definition: {id: 'xs.hybrid', version: 1}, values: {...dry, ...fx, ...extra}}, {instanceId: id});
+      const a = make('a', {'fx.trim': 0.5}), b = make('b', {'fx.drive': 0.3});
+      const notes = {a: [[0.1, 220], [0.9, 330]], b: [[0.4, 277], [1.2, 196]]};
+      const events = (instrument, list, id) => list.map(([on, hz], i) => ({voiceId: id + i, onsetAudioSeconds: on, releaseAudioSeconds: on + 0.4,
+        frequencyHz: hz, dynamic: 0.03, instrument}));   // quiet: the output protector stays linear below 0.6
+      async function render(list) {
+        const r = await createOfflineRender({seconds: 3.5, channels: 2, engineOptions: {outputLimiter: false}});
+        await r.engine.prepareInstruments([a, b]);
+        r.engine.scheduleInstrumentVoices(list, {groupId: 'g'});
+        const out = await r.render();
+        return {...out, racks: r.engine.getStatus()};
+      }
+      {
+        const both = await render([...events(a, notes.a, 'a'), ...events(b, notes.b, 'b')]);
+        const onlyA = await render(events(a, notes.a, 'a')), onlyB = await render(events(b, notes.b, 'b'));
+        const sum = [0, 1].map(c => Float32Array.from(onlyA.channels[c], (x, i) => x + onlyB.channels[c][i]));
+        const d = Math.max(maxDiff(both.channels[0], sum[0]), maxDiff(both.channels[1], sum[1]));
+        check('two instances through one shared section = each alone, summed (<= 1e-6)', d <= 1e-6 && peak(sum[0]) > 1e-3, {maxDiff: d, peak: peak(sum[0])});
+      }
+      {
+        // One rack as a single chain vs as instance section -> shared section, on the same input.
+        const v = {...dry, ...fx, 'fx.trim': 0.6, 'fx.drive': 0.4, 'fx.chorus.mix': 0.3};
+        async function through(split) {
+          const ctx = new OfflineAudioContext(2, SR * 3, SR);
+          const osc = ctx.createOscillator(), env = ctx.createGain();
+          osc.frequency.value = 247; env.gain.setValueAtTime(0.2, 0); env.gain.setValueAtTime(0, 0.5);
+          osc.connect(env); osc.start(0); osc.stop(0.6);
+          if (split) {
+            const shared = buildRack(ctx, v, ctx.destination, {parts: 'shared'});
+            const instance = buildRack(ctx, v, shared.input, {parts: 'instance'});
+            env.connect(instance.input);
+          } else env.connect(buildRack(ctx, v, ctx.destination).input);
+          const out = await ctx.startRendering();
+          return [out.getChannelData(0), out.getChannelData(1)];
+        }
+        const whole = await through(false), split = await through(true);
+        const d = Math.max(maxDiff(whole[0], split[0]), maxDiff(whole[1], split[1]));
+        check('instance + shared sections = the single-chain rack (<= 1e-6)', d <= 1e-6 && peak(whole[0]) > 1e-3, {maxDiff: d, peak: peak(whole[0])});
+      }
+      return results;
+    }, base);
+  } finally { await browser.close(); }
+}
+
+for (const engine of engines) {
+  const results = await run(engine);
+  for (const r of results) {
+    if (!r.ok) failed++;
+    console.log((r.ok ? 'PASS ' : 'FAIL ') + engine + ' ' + r.name + ': ' + JSON.stringify(r.value));
+  }
+}
+if (failed) { console.error(failed + ' shared-rack check(s) failed.'); process.exit(1); }
+console.log('Shared effects section verification passed in: ' + engines.join(', '));

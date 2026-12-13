@@ -578,17 +578,20 @@ export function createXenAudioEngine({
     if (instrumentEvents.length || ove.racks || ove.mixer || direct) {
       const newVoices = live.reduce((sum, event) => sum + (event.cost ?? 1), 0);
       // Shared inserts not built yet (effect racks) are charged once each. An engine's insertCost
-      // returns a number (one insert per instance) or {cost, key}, the identity insert() will use, so
-      // a voice routed to a second destination is charged its own rack (G-1.3).
+      // returns a number (one insert per instance) or {cost, key} (or a list of them), the identity
+      // insert() will use, so a voice routed to a second destination is charged its own rack (G-1.3).
       const pending = new Map();
       for (const event of live) {
         const name = event.definition && event.definition.engine !== 'basic-oscillator' ? event.definition.engine : null;
         const engine = name ? findEngine(name) : null;
         if (!engine?.insertCost) continue;
         const c = engine.insertCost(resourcesFor(context), event.values, event.instanceId, routeOf(event.busId, direct));
-        const keyed = c !== null && typeof c === 'object';
-        const key = name + '\0' + (keyed ? c.key : event.instanceId);
-        if (!pending.has(key)) pending.set(key, keyed ? c.cost : c);
+        // A number (one insert per instance), {cost, key}, or a list of them (inserts in sections).
+        const items = c !== null && typeof c === 'object' ? (Array.isArray(c) ? c : [c]) : [{key: event.instanceId, cost: c}];
+        for (const item of items) {
+          const key = name + '\0' + item.key;
+          if (!pending.has(key)) pending.set(key, item.cost);
+        }
       }
       let newRacks = 0;
       for (const cost of pending.values()) newRacks += cost;
