@@ -299,7 +299,8 @@ export function createMixer(engine, description, {compensate = false} = {}) {
   }
 
   function retire(old, fade) {
-    if (!fade || context.state !== 'running') { destroy(old); return; }
+    // A finished context (completed offline render) never fires the timer below: destroy now.
+    if (!fade || context.state !== 'running' || (context.raw ?? context).state === 'closed') { destroy(old); return; }
     const now = context.currentTime;
     for (const gate of old.gates) {
       gate.gain.cancelScheduledValues(now);

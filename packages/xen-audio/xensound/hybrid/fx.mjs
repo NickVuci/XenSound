@@ -234,7 +234,10 @@ export function insertFx({context, resources, values, instanceId, destination, t
   return {node: rack.input, release() { if (!out) { out = true; rack.voiceOut(); } }};
 
   function timer(at, fn) {
-    // Audio-clock timer (offline contexts render faster than wall time).
+    // Audio-clock timer (offline contexts render faster than wall time). A context that has finished
+    // (an offline render that completed before this was called, as Firefox can do when it dispatches
+    // "ended" events after rendering) never fires another event, so run fn now instead of never.
+    if ((context.raw ?? context).state === 'closed') { fn(); return; }
     const t = context.createConstantSource(), silent = context.createGain();
     silent.gain.value = 0;
     t.connect(silent); silent.connect(destination);
