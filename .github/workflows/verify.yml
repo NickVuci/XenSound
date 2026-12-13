@@ -1,10 +1,14 @@
 name: Verify XenSound
+# unit:     Node tests (mocked Web Audio graphs, pure math, API surface) and the portable lab build.
+# browsers: every real-browser suite (native PCM, AudioWorklet engines, output limiter, factory bank
+#           calibration, lab and Spectral Studio served and as portable file:// pages) in Chromium,
+#           Firefox and WebKit. Any failed check fails the job.
 on: [push, pull_request]
 permissions:
   contents: read
 jobs:
-  verify:
-    runs-on: ubuntu-latest
+  unit:
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
@@ -21,3 +25,42 @@ jobs:
           name: xensound-lab
           path: dist/xensound-lab/
           if-no-files-found: error
+
+  browsers:
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Playwright version
+        id: pw
+        run: echo "version=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}-${{ matrix.browser }}
+      - name: Install ${{ matrix.browser }}
+        run: npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Provide a real-time virtual output device for headless Linux
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pulseaudio pulseaudio-utils gstreamer1.0-pulseaudio
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=xen_ci rate=48000
+          pactl set-default-sink xen_ci
+          echo "PULSE_SINK=xen_ci" >> "$GITHUB_ENV"
+      - run: npm run build
+      - name: Browser suites (${{ matrix.browser }})
+        env:
+          XEN_BROWSERS: ${{ matrix.browser }}
+        run: npm run test:browser
