@@ -1,0 +1,91 @@
+{
+  "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.88 Safari/537.36",
+  "voices": 64,
+  "seconds": 10,
+  "legacy": {
+    "scheduleMs": 5.899999999906868,
+    "renderMs": 611.8999999999069
+  },
+  "rows": [
+    {
+      "preset": "xs.reference-sine",
+      "measuredOVE": 0.9825134825956492,
+      "modelOVE": 1,
+      "renderMs": 601.2000000001863,
+      "scheduleMsFor64": 3.5,
+      "microsecondsPerVoiceSecond": 1174.2187500003638
+    },
+    {
+      "preset": "xs.soft-sine",
+      "measuredOVE": 1.156398104265731,
+      "modelOVE": 1.7,
+      "renderMs": 707.6000000000931,
+      "scheduleMsFor64": 9.399999999906868,
+      "microsecondsPerVoiceSecond": 1382.031250000182
+    },
+    {
+      "preset": "xs.triangle",
+      "measuredOVE": 1.1848341232229291,
+      "modelOVE": 1.7,
+      "renderMs": 725,
+      "scheduleMsFor64": 7.899999999906868,
+      "microsecondsPerVoiceSecond": 1416.015625
+    },
+    {
+      "preset": "xs.reed",
+      "measuredOVE": 4.362640954404978,
+      "modelOVE": 5.9,
+      "renderMs": 2669.5,
+      "scheduleMsFor64": 14.399999999906868,
+      "microsecondsPerVoiceSecond": 5213.8671875
+    },
+    {
+      "preset": "xs.organ",
+      "measuredOVE": 2.2235659421479004,
+      "modelOVE": 2.9,
+      "renderMs": 1360.6000000000931,
+      "scheduleMsFor64": 5.7999999998137355,
+      "microsecondsPerVoiceSecond": 2657.421875000182
+    },
+    {
+      "preset": "xs.pluck",
+      "measuredOVE": 4.0755025330939585,
+      "modelOVE": 5.4,
+      "renderMs": 2493.7999999998137,
+      "scheduleMsFor64": 9.700000000186265,
+      "microsecondsPerVoiceSecond": 4870.703124999636
+    },
+    {
+      "preset": "xs.bass",
+      "measuredOVE": 4.361006700441912,
+      "modelOVE": 5.4,
+      "renderMs": 2668.5,
+      "scheduleMsFor64": 9.700000000186265,
+      "microsecondsPerVoiceSecond": 5211.9140625
+    },
+    {
+      "preset": "xs.brass",
+      "measuredOVE": 4.327994770387672,
+      "modelOVE": 5.4,
+      "renderMs": 2648.2999999998137,
+      "scheduleMsFor64": 10.100000000093132,
+      "microsecondsPerVoiceSecond": 5172.460937499636
+    },
+    {
+      "preset": "xs.strings",
+      "measuredOVE": 5.264095440431635,
+      "modelOVE": 6.6,
+      "renderMs": 3221.0999999996275,
+      "scheduleMsFor64": 10.600000000093132,
+      "microsecondsPerVoiceSecond": 6291.210937499272
+    },
+    {
+      "preset": "xs.soft-pad",
+      "measuredOVE": 6.263114888055165,
+      "modelOVE": 6.6,
+      "renderMs": 3832.4000000003725,
+      "scheduleMsFor64": 12,
+      "microsecondsPerVoiceSecond": 7485.156250000728
+    }
+  ]
+}

@@ -1,0 +1,238 @@
+{
+  "userAgent": "Mozilla/5.0 (X11; Linux x86_64; rv:135.0) Gecko/20100101 Firefox/135.0",
+  "voices": 16,
+  "seconds": 6,
+  "repeats": 3,
+  "reference": {
+    "scheduleMs": 0,
+    "renderMs": 30
+  },
+  "rows": [
+    {
+      "group": "additive-native",
+      "label": "1 partials",
+      "measuredOVE": 3.3,
+      "modelOVE": 1.9500000000000002,
+      "renderMs": 99,
+      "scheduleMsFor16": 1
+    },
+    {
+      "group": "additive-native",
+      "label": "8 partials",
+      "measuredOVE": 27.333333333333332,
+      "modelOVE": 11.399999999999999,
+      "renderMs": 820,
+      "scheduleMsFor16": 1
+    },
+    {
+      "group": "additive-native",
+      "label": "16 partials",
+      "measuredOVE": 63.96666666666667,
+      "modelOVE": 22.200000000000006,
+      "renderMs": 1919,
+      "scheduleMsFor16": 2
+    },
+    {
+      "group": "additive-native",
+      "label": "32 partials",
+      "measuredOVE": 318.53333333333336,
+      "modelOVE": 43.800000000000026,
+      "renderMs": 9556,
+      "scheduleMsFor16": 8
+    },
+    {
+      "group": "additive-native",
+      "label": "64 partials",
+      "measuredOVE": 571.4333333333333,
+      "modelOVE": 86.99999999999994,
+      "renderMs": 17143,
+      "scheduleMsFor16": 7
+    },
+    {
+      "group": "additive-native",
+      "label": "128 partials",
+      "measuredOVE": 1460.8666666666666,
+      "modelOVE": 173.39999999999958,
+      "renderMs": 43826,
+      "scheduleMsFor16": 42
+    },
+    {
+      "group": "additive-worklet",
+      "label": "1 partials",
+      "measuredOVE": 1.7666666666666666,
+      "modelOVE": 1.8,
+      "renderMs": 53,
+      "scheduleMsFor16": 1
+    },
+    {
+      "group": "additive-worklet",
+      "label": "8 partials",
+      "measuredOVE": 4.933333333333334,
+      "modelOVE": 3.9,
+      "renderMs": 148,
+      "scheduleMsFor16": 1
+    },
+    {
+      "group": "additive-worklet",
+      "label": "16 partials",
+      "measuredOVE": 8.566666666666666,
+      "modelOVE": 6.3,
+      "renderMs": 257,
+      "scheduleMsFor16": 1
+    },
+    {
+      "group": "additive-worklet",
+      "label": "32 partials",
+      "measuredOVE": 16.666666666666668,
+      "modelOVE": 11.1,
+      "renderMs": 500,
+      "scheduleMsFor16": 1
+    },
+    {
+      "group": "additive-worklet",
+      "label": "64 partials",
+      "measuredOVE": 43.666666666666664,
+      "modelOVE": 20.7,
+      "renderMs": 1310,
+      "scheduleMsFor16": 2
+    },
+    {
+      "group": "additive-worklet",
+      "label": "128 partials",
+      "measuredOVE": 161.9,
+      "modelOVE": 39.9,
+      "renderMs": 4857,
+      "scheduleMsFor16": 1
+    },
+    {
+      "group": "additive-native",
+      "label": "16 decaying partials",
+      "measuredOVE": 57.766666666666666,
+      "modelOVE": 30.20000000000001,
+      "renderMs": 1733,
+      "scheduleMsFor16": 5
+    },
+    {
+      "group": "fm",
+      "label": "2>1",
+      "measuredOVE": 3.066666666666667,
+      "modelOVE": 4.2,
+      "renderMs": 92,
+      "scheduleMsFor16": 2
+    },
+    {
+      "group": "pm",
+      "label": "2>1",
+      "measuredOVE": 7.833333333333333,
+      "modelOVE": 6.3,
+      "renderMs": 235,
+      "scheduleMsFor16": 2
+    },
+    {
+      "group": "fm",
+      "label": "3>2>1",
+      "measuredOVE": 3.7,
+      "modelOVE": 5.800000000000001,
+      "renderMs": 111,
+      "scheduleMsFor16": 1
+    },
+    {
+      "group": "pm",
+      "label": "3>2>1",
+      "measuredOVE": 10.5,
+      "modelOVE": 7.2,
+      "renderMs": 315,
+      "scheduleMsFor16": 2
+    },
+    {
+      "group": "fm",
+      "label": "4>3>2>1",
+      "measuredOVE": 4.933333333333334,
+      "modelOVE": 7.4,
+      "renderMs": 148,
+      "scheduleMsFor16": 1
+    },
+    {
+      "group": "pm",
+      "label": "4>3>2>1",
+      "measuredOVE": 13.3,
+      "modelOVE": 8.1,
+      "renderMs": 399,
+      "scheduleMsFor16": 0
+    },
+    {
+      "group": "fm",
+      "label": "1+2+3+4",
+      "measuredOVE": 3.966666666666667,
+      "modelOVE": 7.4,
+      "renderMs": 119,
+      "scheduleMsFor16": 1
+    },
+    {
+      "group": "pm",
+      "label": "1+2+3+4",
+      "measuredOVE": 9.6,
+      "modelOVE": 8.1,
+      "renderMs": 288,
+      "scheduleMsFor16": 1
+    },
+    {
+      "group": "sample",
+      "label": "native",
+      "measuredOVE": 3.8666666666666667,
+      "modelOVE": 1.3,
+      "renderMs": 116,
+      "scheduleMsFor16": 1
+    },
+    {
+      "group": "sample",
+      "label": "worklet",
+      "measuredOVE": 7.166666666666667,
+      "modelOVE": 4.8,
+      "renderMs": 215,
+      "scheduleMsFor16": 1
+    },
+    {
+      "group": "mixer",
+      "label": "empty bus (16 voices routed)",
+      "measuredOVE": 0.9666666666666667,
+      "modelOVE": null,
+      "renderMs": 29
+    },
+    {
+      "group": "mixer",
+      "label": "eq (3 bands)",
+      "measuredOVE": 1.0666666666666667,
+      "unit": "OVE per bus instance",
+      "renderMs": 31
+    },
+    {
+      "group": "mixer",
+      "label": "delay",
+      "measuredOVE": 2.1333333333333333,
+      "unit": "OVE per bus instance",
+      "renderMs": 33
+    },
+    {
+      "group": "mixer",
+      "label": "chorus (3 voices)",
+      "measuredOVE": 4.266666666666667,
+      "unit": "OVE per bus instance",
+      "renderMs": 37
+    },
+    {
+      "group": "mixer",
+      "label": "compressor",
+      "measuredOVE": 10.666666666666666,
+      "unit": "OVE per bus instance",
+      "renderMs": 49
+    },
+    {
+      "group": "mixer",
+      "label": "reverb 2.5 s (send)",
+      "measuredOVE": 17.066666666666666,
+      "unit": "OVE per bus instance",
+      "renderMs": 61
+    }
+  ]
+}

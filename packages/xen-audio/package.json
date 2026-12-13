@@ -1,0 +1,13 @@
+{
+  "name": "xen-audio",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.mjs"
+  },
+  "scripts": {
+    "test": "node tests/voice-shell.mjs && node tests/voice-groups.mjs && node tests/frequency.mjs && node --test 'tests/*.test.mjs'",
+    "test:render": "node tests/render.mjs"
+  }
+}

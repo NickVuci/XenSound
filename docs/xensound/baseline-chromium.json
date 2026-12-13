@@ -1,0 +1,337 @@
+{
+  "sampleRate": 48000,
+  "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.88 Safari/537.36",
+  "frequencyAccuracy": [
+    {
+      "hz": 15,
+      "measuredHz": 14.999758088305056,
+      "errorCents": -0.02792060935499893
+    },
+    {
+      "hz": 27.5,
+      "measuredHz": 27.50054645079016,
+      "errorCents": 0.03440090235996062
+    },
+    {
+      "hz": 61.7354,
+      "measuredHz": 61.734655244475356,
+      "errorCents": -0.0208851631264566
+    },
+    {
+      "hz": 317.25,
+      "measuredHz": 317.25117109939566,
+      "errorCents": 0.006390680556437336
+    },
+    {
+      "hz": 1000,
+      "measuredHz": 999.9989034781491,
+      "errorCents": -0.0018983370045630567
+    },
+    {
+      "hz": 4186.009,
+      "measuredHz": 4186.007965414358,
+      "errorCents": -0.00042788013863129324
+    },
+    {
+      "hz": 12000,
+      "measuredHz": 12000,
+      "errorCents": 0
+    },
+    {
+      "hz": 15999,
+      "measuredHz": 15998.998722280952,
+      "errorCents": -0.0001382605668498841
+    }
+  ],
+  "aliasing": [
+    {
+      "wave": "sine",
+      "hz": 110,
+      "harmonicsBelowNyquist": 218,
+      "highestHarmonicWithin80dB": 1,
+      "aliasToTotalDb": -101.21879839197598
+    },
+    {
+      "wave": "sine",
+      "hz": 1000,
+      "harmonicsBelowNyquist": 24,
+      "highestHarmonicWithin80dB": 1,
+      "aliasToTotalDb": -91.80612438585969
+    },
+    {
+      "wave": "sine",
+      "hz": 3520,
+      "harmonicsBelowNyquist": 6,
+      "highestHarmonicWithin80dB": 1,
+      "aliasToTotalDb": -115.08759050026754
+    },
+    {
+      "wave": "sine",
+      "hz": 7040,
+      "harmonicsBelowNyquist": 3,
+      "highestHarmonicWithin80dB": 1,
+      "aliasToTotalDb": -111.04852315960454
+    },
+    {
+      "wave": "sine",
+      "hz": 12000,
+      "harmonicsBelowNyquist": 2,
+      "highestHarmonicWithin80dB": 1,
+      "aliasToTotalDb": -127.36368137108317
+    },
+    {
+      "wave": "triangle",
+      "hz": 110,
+      "harmonicsBelowNyquist": 218,
+      "highestHarmonicWithin80dB": 99,
+      "aliasToTotalDb": -100.813106790567
+    },
+    {
+      "wave": "triangle",
+      "hz": 1000,
+      "harmonicsBelowNyquist": 24,
+      "highestHarmonicWithin80dB": 19,
+      "aliasToTotalDb": -91.85660024038236
+    },
+    {
+      "wave": "triangle",
+      "hz": 3520,
+      "harmonicsBelowNyquist": 6,
+      "highestHarmonicWithin80dB": 5,
+      "aliasToTotalDb": -114.01499565869729
+    },
+    {
+      "wave": "triangle",
+      "hz": 7040,
+      "harmonicsBelowNyquist": 3,
+      "highestHarmonicWithin80dB": 3,
+      "aliasToTotalDb": -110.67063750928865
+    },
+    {
+      "wave": "triangle",
+      "hz": 12000,
+      "harmonicsBelowNyquist": 2,
+      "highestHarmonicWithin80dB": 1,
+      "aliasToTotalDb": -125.55613806148884
+    },
+    {
+      "wave": "square",
+      "hz": 110,
+      "harmonicsBelowNyquist": 218,
+      "highestHarmonicWithin80dB": 203,
+      "aliasToTotalDb": -83.16721651356025
+    },
+    {
+      "wave": "square",
+      "hz": 1000,
+      "harmonicsBelowNyquist": 24,
+      "highestHarmonicWithin80dB": 19,
+      "aliasToTotalDb": -92.27132375062901
+    },
+    {
+      "wave": "square",
+      "hz": 3520,
+      "harmonicsBelowNyquist": 6,
+      "highestHarmonicWithin80dB": 5,
+      "aliasToTotalDb": -112.20011561132509
+    },
+    {
+      "wave": "square",
+      "hz": 7040,
+      "harmonicsBelowNyquist": 3,
+      "highestHarmonicWithin80dB": 3,
+      "aliasToTotalDb": -110.8415387183559
+    },
+    {
+      "wave": "square",
+      "hz": 12000,
+      "harmonicsBelowNyquist": 2,
+      "highestHarmonicWithin80dB": 1,
+      "aliasToTotalDb": -147.35623094361858
+    },
+    {
+      "wave": "sawtooth",
+      "hz": 110,
+      "harmonicsBelowNyquist": 218,
+      "highestHarmonicWithin80dB": 203,
+      "aliasToTotalDb": -81.43981273437974
+    },
+    {
+      "wave": "sawtooth",
+      "hz": 1000,
+      "harmonicsBelowNyquist": 24,
+      "highestHarmonicWithin80dB": 20,
+      "aliasToTotalDb": -92.2423353255025
+    },
+    {
+      "wave": "sawtooth",
+      "hz": 3520,
+      "harmonicsBelowNyquist": 6,
+      "highestHarmonicWithin80dB": 6,
+      "aliasToTotalDb": -110.16375304858947
+    },
+    {
+      "wave": "sawtooth",
+      "hz": 7040,
+      "harmonicsBelowNyquist": 3,
+      "highestHarmonicWithin80dB": 3,
+      "aliasToTotalDb": -108.46148128003824
+    },
+    {
+      "wave": "sawtooth",
+      "hz": 12000,
+      "harmonicsBelowNyquist": 2,
+      "highestHarmonicWithin80dB": 1,
+      "aliasToTotalDb": -147.35623094348438
+    }
+  ],
+  "envelope": {
+    "firstNonzeroSeconds": 0.10002083333333334,
+    "onsetErrorMs": 0.02083333333333104,
+    "attackTo90PercentMs": 3.7291666666666585,
+    "releaseStartSeconds": 0.5,
+    "lastNonzeroSeconds": 0.5599583333333333,
+    "releaseTailMs": 59.958333333333336,
+    "envelopeAtHalfRelease": 0.5065439923896807,
+    "steadyPeak": 0.20000004768371582
+  },
+  "gainStaging": [
+    {
+      "wave": "sine",
+      "gain": 0.14,
+      "outputPeak": 0.1400001049041748,
+      "outputRms": 0.09899492793951285
+    },
+    {
+      "wave": "triangle",
+      "gain": 0.14,
+      "outputPeak": 0.13936567306518555,
+      "outputRms": 0.08084500444264688
+    },
+    {
+      "wave": "sawtooth",
+      "gain": 0.06,
+      "outputPeak": 0.05882596969604492,
+      "outputRms": 0.02928506990102914
+    },
+    {
+      "wave": "square",
+      "gain": 0.14,
+      "outputPeak": 0.13846564292907715,
+      "outputRms": 0.11845096931387983
+    },
+    {
+      "wave": "sine",
+      "gain": 0.1,
+      "outputPeak": 0.09999990463256836,
+      "outputRms": 0.0707106608923834
+    }
+  ],
+  "protection": {
+    "inputGain": 0.25,
+    "curveInputScale": 4,
+    "linearUntilSummedVoicePeak": 0.6,
+    "ceiling": 0.95
+  },
+  "protectionTHD": [
+    {
+      "coherentVoices": 1,
+      "summedGain": 0.14,
+      "outputPeak": 0.1400001049041748,
+      "thdPercent": 0.00008204467466913011
+    },
+    {
+      "coherentVoices": 8,
+      "summedGain": 1.12,
+      "outputPeak": 0.9158865213394165,
+      "thdPercent": 7.341256043602
+    },
+    {
+      "coherentVoices": 17,
+      "summedGain": 2.3800000000000003,
+      "outputPeak": 0.9499732255935669,
+      "thdPercent": 26.842658266849657
+    },
+    {
+      "coherentVoices": 32,
+      "summedGain": 4.48,
+      "outputPeak": 0.949999988079071,
+      "thdPercent": 36.55715419694053
+    },
+    {
+      "coherentVoices": 64,
+      "summedGain": 8.96,
+      "outputPeak": 0.949999988079071,
+      "thdPercent": 42.255348110391
+    }
+  ],
+  "renderCost": [
+    {
+      "voices": 1,
+      "audioSeconds": 10,
+      "scheduleMs": 1.1000000000058208,
+      "renderMs": 22,
+      "realtimeFactor": 454.54545454545456,
+      "microsecondsPerVoiceSecond": 2200
+    },
+    {
+      "voices": 32,
+      "audioSeconds": 10,
+      "scheduleMs": 3.6000000000058208,
+      "renderMs": 395.3999999999942,
+      "realtimeFactor": 25.290844714213826,
+      "microsecondsPerVoiceSecond": 1235.6249999999818
+    },
+    {
+      "voices": 128,
+      "audioSeconds": 10,
+      "scheduleMs": 8.89999999999418,
+      "renderMs": 1505.2999999999884,
+      "realtimeFactor": 6.643194047698184,
+      "microsecondsPerVoiceSecond": 1176.015624999991
+    },
+    {
+      "voices": 512,
+      "audioSeconds": 10,
+      "scheduleMs": 27,
+      "renderMs": 8160.200000000012,
+      "realtimeFactor": 1.2254601602901871,
+      "microsecondsPerVoiceSecond": 1593.7890625000023
+    },
+    {
+      "voices": 1024,
+      "audioSeconds": 10,
+      "scheduleMs": 50.79999999998836,
+      "renderMs": 15700.5,
+      "realtimeFactor": 0.6369223910066558,
+      "microsecondsPerVoiceSecond": 1533.251953125
+    }
+  ],
+  "curveScheduling": [
+    {
+      "curvePoints": 2,
+      "voices": 16,
+      "scheduleMs": 2.8999999999650754
+    },
+    {
+      "curvePoints": 64,
+      "voices": 16,
+      "scheduleMs": 3.2000000000116415
+    },
+    {
+      "curvePoints": 1024,
+      "voices": 16,
+      "scheduleMs": 11.799999999988358
+    },
+    {
+      "curvePoints": 16384,
+      "voices": 16,
+      "scheduleMs": 163
+    }
+  ],
+  "discontinuity": {
+    "steadyMaxStep": 0.003142118453979492,
+    "onsetMaxStepRatio": 0.9999241217087791,
+    "releaseMaxStepRatio": 0.9998482434175583
+  }
+}

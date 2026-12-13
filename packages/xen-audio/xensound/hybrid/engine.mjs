@@ -1,0 +1,102 @@
+// XenSound Studio — the xs-hybrid@1 engine: one AudioWorkletNode per voice running the hybrid kernel.
+//
+// prepare  loads the worklet runtime and posts every wavetable the patch needs (catalogue tables and
+//          custom cycles are built here on the main thread, never on the audio thread) to the shared
+//          store once per context.
+// build    schedules f0(t) on the `frequency` a-rate parameter with the same exponential law as every
+//          other engine (D-009), drops `gate` at the musical release, and starts/stops the lifetime
+//          source. The voice's timing (age since its musical onset, project time at that onset and the
+//          project beat clock) reaches the kernel, so a seek restores envelopes, LFO and sample-and-hold
+//          positions instead of replaying the attack (D-037).
+// Effects are per instrument instance (hybrid/fx.mjs), not per voice.
+import {loadWorklets, requireWorklets, storeValue} from '../worklets.mjs';
+import {scheduleTrajectory} from '../trajectory.mjs';
+import {hybridCost, hybridTables, hybridTableIds, hybridTail, voiceConfig} from './definition.mjs';
+import {insertFx, pendingFxCost} from './fx.mjs';
+
+export const HYBRID_STOP_MARGIN = 0.01;
+export const HYBRID_RETUNE_TIME_CONSTANT = 0.008;
+
+const stored = new WeakMap();   // raw context -> Set of table ids the store holds
+
+async function prepareHybrid({resources, values}) {
+  await loadWorklets(resources);
+  const done = stored.get(resources.raw) ?? new Set();
+  stored.set(resources.raw, done);
+  for (const table of hybridTables(values)) {
+    if (done.has(table.id)) continue;
+    await storeValue(resources, 'xs-table:' + table.id, table);
+    done.add(table.id);
+  }
+}
+
+function requireTables(resources, ids) {
+  const done = stored.get(resources.raw);
+  const missing = ids.filter(id => !done?.has(id));
+  if (missing.length) throw new Error('XenSound hybrid tables are not loaded in this context (' + missing.join(', ') + '): await prepareInstruments() first.');
+}
+
+/** Kernel clock from the shell's timing: project beat knots re-expressed against the voice's age. */
+export function voiceClock(timing) {
+  const beats = timing?.beats;
+  if (!beats || !beats.t.length) return {t: [], b: [], bpm: timing?.bpm ?? 120};
+  const origin = timing.projectSeconds;
+  return {t: beats.t.map(s => s - origin), b: [...beats.b], bpm: timing.bpm ?? 120};
+}
+
+function buildHybrid(v) {
+  const {context, destination, values, at, release, hz, points, dynamic = 0.14, seed = 'voice', resources, timing = null} = v;
+  requireWorklets(resources);
+  const ids = hybridTableIds(values);
+  requireTables(resources, ids);
+  const sr = context.sampleRate;
+  const cfg = voiceConfig(values, {startFrame: Math.round(at * sr), startAge: timing?.age ?? 0, dynamic, hz,
+    projectSeconds: timing?.projectSeconds ?? 0, clock: voiceClock(timing), seed});
+  const nodes = [], sources = [];
+  try {
+    const node = new AudioWorkletNode(resources.raw, 'xs-hybrid-voice', {numberOfInputs: 1, numberOfOutputs: 1,
+      outputChannelCount: [cfg.stereo ? 2 : 1], processorOptions: {cfg, tables: ids}});
+    nodes.push(node);
+    const frequency = node.parameters.get('frequency'), gate = node.parameters.get('gate');
+    scheduleTrajectory(frequency, hz, points, at, 1);
+    gate.setValueAtTime(1, at);
+    const tail = values['amp.release'] + HYBRID_STOP_MARGIN + 256 / sr;
+    let stopAt = null;
+    if (release !== null) { gate.setValueAtTime(0, Math.max(at, release)); stopAt = Math.max(at, release) + tail; }
+    const life = context.createConstantSource();
+    life.offset.value = 0;
+    nodes.push(life);
+    life.connect(node);
+    node.connect(destination);
+    sources.push(life);
+    life.start(at);
+    if (stopAt !== null) life.stop(stopAt);
+    return {
+      sources, nodes, stopAt,
+      targets: {'pitch.offset': {unit: 'cents', params: [node.parameters.get('detune')]},
+        'filter.cutoff': {unit: 'cents', params: [node.parameters.get('cutoff')]},
+        'fm.index': {unit: 'factor', params: [node.parameters.get('index')]}},
+      release(t) {
+        const r = Math.max(t, at);
+        gate.cancelScheduledValues(r);
+        gate.setValueAtTime(0, r);
+        const s = r + tail;
+        life.stop(s);
+        return s;
+      },
+      retune(next, now) { frequency.setTargetAtTime(next, now, HYBRID_RETUNE_TIME_CONSTANT); }
+    };
+  } catch (error) {
+    for (const s of sources) { try { s.stop(); } catch {} }
+    for (const n of nodes) { try { n.disconnect(); } catch {} }
+    throw error;
+  }
+}
+
+export const HYBRID_ENGINE = Object.freeze({engineId: 'xs-hybrid', engineVersion: 1,
+  costPerVoice: values => hybridCost(values),
+  tailSeconds: values => hybridTail(values),
+  prepare: prepareHybrid,
+  build: buildHybrid,
+  insert: insertFx,
+  insertCost: pendingFxCost});

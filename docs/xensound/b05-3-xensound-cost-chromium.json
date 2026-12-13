@@ -1,0 +1,238 @@
+{
+  "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.88 Safari/537.36",
+  "voices": 16,
+  "seconds": 6,
+  "repeats": 3,
+  "reference": {
+    "scheduleMs": 2.7000000001862645,
+    "renderMs": 100.29999999981374
+  },
+  "rows": [
+    {
+      "group": "additive-native",
+      "label": "1 partials",
+      "measuredOVE": 1.1655034895372844,
+      "modelOVE": 1.9500000000000002,
+      "renderMs": 116.90000000037253,
+      "scheduleMsFor16": 2.1999999997206032
+    },
+    {
+      "group": "additive-native",
+      "label": "8 partials",
+      "measuredOVE": 7.430707876382829,
+      "modelOVE": 11.399999999999999,
+      "renderMs": 745.2999999998137,
+      "scheduleMsFor16": 5
+    },
+    {
+      "group": "additive-native",
+      "label": "16 partials",
+      "measuredOVE": 19.84845463612673,
+      "modelOVE": 22.200000000000006,
+      "renderMs": 1990.7999999998137,
+      "scheduleMsFor16": 10.100000000093132
+    },
+    {
+      "group": "additive-native",
+      "label": "32 partials",
+      "measuredOVE": 33.09272183455518,
+      "modelOVE": 43.800000000000026,
+      "renderMs": 3319.1999999997206,
+      "scheduleMsFor16": 10.900000000372529
+    },
+    {
+      "group": "additive-native",
+      "label": "64 partials",
+      "measuredOVE": 68.7118644069054,
+      "modelOVE": 86.99999999999994,
+      "renderMs": 6891.799999999814,
+      "scheduleMsFor16": 20.700000000186265
+    },
+    {
+      "group": "additive-native",
+      "label": "128 partials",
+      "measuredOVE": 132.40877367920993,
+      "modelOVE": 173.39999999999958,
+      "renderMs": 13280.600000000093,
+      "scheduleMsFor16": 78
+    },
+    {
+      "group": "additive-worklet",
+      "label": "1 partials",
+      "measuredOVE": 1.1994017946165219,
+      "modelOVE": 1.8,
+      "renderMs": 120.29999999981374,
+      "scheduleMsFor16": 1.6000000000931323
+    },
+    {
+      "group": "additive-worklet",
+      "label": "8 partials",
+      "measuredOVE": 2.3569292123663597,
+      "modelOVE": 3.9,
+      "renderMs": 236.39999999990687,
+      "scheduleMsFor16": 1.6999999997206032
+    },
+    {
+      "group": "additive-worklet",
+      "label": "16 partials",
+      "measuredOVE": 3.7228315054895345,
+      "modelOVE": 6.3,
+      "renderMs": 373.39999999990687,
+      "scheduleMsFor16": 1.5
+    },
+    {
+      "group": "additive-worklet",
+      "label": "32 partials",
+      "measuredOVE": 6.914257228327895,
+      "modelOVE": 11.1,
+      "renderMs": 693.5,
+      "scheduleMsFor16": 2.1000000000931323
+    },
+    {
+      "group": "additive-worklet",
+      "label": "64 partials",
+      "measuredOVE": 12.115653040901725,
+      "modelOVE": 20.7,
+      "renderMs": 1215.2000000001863,
+      "scheduleMsFor16": 2
+    },
+    {
+      "group": "additive-worklet",
+      "label": "128 partials",
+      "measuredOVE": 28.068793619197482,
+      "modelOVE": 39.9,
+      "renderMs": 2815.3000000002794,
+      "scheduleMsFor16": 2
+    },
+    {
+      "group": "additive-native",
+      "label": "16 decaying partials",
+      "measuredOVE": 23.784646061859654,
+      "modelOVE": 30.20000000000001,
+      "renderMs": 2385.600000000093,
+      "scheduleMsFor16": 10.300000000279397
+    },
+    {
+      "group": "fm",
+      "label": "2>1",
+      "measuredOVE": 2.3848454636154583,
+      "modelOVE": 4.2,
+      "renderMs": 239.20000000018626,
+      "scheduleMsFor16": 3.2999999998137355
+    },
+    {
+      "group": "pm",
+      "label": "2>1",
+      "measuredOVE": 5.147557328028297,
+      "modelOVE": 6.3,
+      "renderMs": 516.3000000002794,
+      "scheduleMsFor16": 2.6000000000931323
+    },
+    {
+      "group": "fm",
+      "label": "3>2>1",
+      "measuredOVE": 3.5603190428742835,
+      "modelOVE": 5.800000000000001,
+      "renderMs": 357.09999999962747,
+      "scheduleMsFor16": 3
+    },
+    {
+      "group": "pm",
+      "label": "3>2>1",
+      "measuredOVE": 5.929212362924134,
+      "modelOVE": 7.2,
+      "renderMs": 594.7000000001863,
+      "scheduleMsFor16": 2.099999999627471
+    },
+    {
+      "group": "fm",
+      "label": "4>3>2>1",
+      "measuredOVE": 4.701894317058514,
+      "modelOVE": 7.4,
+      "renderMs": 471.60000000009313,
+      "scheduleMsFor16": 3.3999999999068677
+    },
+    {
+      "group": "pm",
+      "label": "4>3>2>1",
+      "measuredOVE": 6.728813559333601,
+      "modelOVE": 8.1,
+      "renderMs": 674.8999999999069,
+      "scheduleMsFor16": 2.1000000000931323
+    },
+    {
+      "group": "fm",
+      "label": "1+2+3+4",
+      "measuredOVE": 3.8673978065865127,
+      "modelOVE": 7.4,
+      "renderMs": 387.89999999990687,
+      "scheduleMsFor16": 3.2000000001862645
+    },
+    {
+      "group": "pm",
+      "label": "1+2+3+4",
+      "measuredOVE": 5.488534396819764,
+      "modelOVE": 8.1,
+      "renderMs": 550.5,
+      "scheduleMsFor16": 1.8999999999068677
+    },
+    {
+      "group": "sample",
+      "label": "native",
+      "measuredOVE": 0.5563310069828815,
+      "modelOVE": 1.3,
+      "renderMs": 55.8000000002794,
+      "scheduleMsFor16": 1.1999999997206032
+    },
+    {
+      "group": "sample",
+      "label": "worklet",
+      "measuredOVE": 3.9720837487601868,
+      "modelOVE": 4.8,
+      "renderMs": 398.39999999990687,
+      "scheduleMsFor16": 1.5
+    },
+    {
+      "group": "mixer",
+      "label": "empty bus (16 voices routed)",
+      "measuredOVE": 1.0209371884356633,
+      "modelOVE": null,
+      "renderMs": 102.39999999990687
+    },
+    {
+      "group": "mixer",
+      "label": "eq (3 bands)",
+      "measuredOVE": 1.2123629112833094,
+      "unit": "OVE per bus instance",
+      "renderMs": 110
+    },
+    {
+      "group": "mixer",
+      "label": "delay",
+      "measuredOVE": 1.148554336946596,
+      "unit": "OVE per bus instance",
+      "renderMs": 109.59999999962747
+    },
+    {
+      "group": "mixer",
+      "label": "chorus (3 voices)",
+      "measuredOVE": 2.3130608175516536,
+      "unit": "OVE per bus instance",
+      "renderMs": 116.89999999990687
+    },
+    {
+      "group": "mixer",
+      "label": "compressor",
+      "measuredOVE": 2.2652043868734015,
+      "unit": "OVE per bus instance",
+      "renderMs": 116.60000000009313
+    },
+    {
+      "group": "mixer",
+      "label": "reverb 2.5 s (send)",
+      "measuredOVE": 15.250249252286448,
+      "unit": "OVE per bus instance",
+      "renderMs": 198
+    }
+  ]
+}

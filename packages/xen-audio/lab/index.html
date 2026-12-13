@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XenSound Lab — Nick Vuci</title>
+<script>try{var t=localStorage.getItem('theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500;1,600&family=Montserrat:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="./lab.css">
+</head>
+<body>
+<header class="appbar">
+  <div class="top">
+    <a class="home" href="https://nickvuci.com" target="_blank" rel="noopener" aria-label="Nick Vuci — nickvuci.com">
+      <svg class="mark" width="44" aria-hidden="true" viewBox="-9.89 0 209.79 80"><defs><clipPath id="nvc"><rect x="-29.89" y="0" width="249.79" height="80"/></clipPath><linearGradient id="nvg" gradientUnits="userSpaceOnUse" x1="110" y1="0" x2="118" y2="0"><stop offset="0" style="stop-color:var(--brand-blue)"/><stop offset="1" style="stop-color:var(--gold)"/></linearGradient></defs><polyline clip-path="url(#nvc)" points="-17.74,102.14 0,72.14 38,7.86 76,72.14 114,7.86 152,72.14 190,7.86 207.74,-22.14" fill="none" stroke="url(#nvg)" stroke-width="8" stroke-linejoin="miter" stroke-miterlimit="10"/></svg>
+      <span class="wm"><span class="n">Nick</span> <span class="v">Vuci</span></span>
+    </a>
+    <span class="name">XenSound Lab</span>
+    <button type="button" id="theme" class="theme-toggle" aria-pressed="false" aria-label="Switch to dark theme" title="Switch to dark theme">
+      <svg class="ti ti-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M19.5 14.2A7.5 7.5 0 0 1 9.8 4.5a7.5 7.5 0 1 0 9.7 9.7Z"/></svg>
+      <svg class="ti ti-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="3.6"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></svg>
+    </button>
+  </div>
+  <div class="standing">
+    <span class="stat"><small>Engine</small><b id="engine-state">idle</b></span>
+    <span class="stat"><small>Voices</small><b id="voices">0</b></span>
+    <span class="stat"><small>Budget</small><b id="budget">0.0 / 512 OVE</b></span>
+  </div>
+</header>
+
+<main>
+  <div class="title-block">
+    <div class="eyebrow">XenSound · B.05.2 development lab</div>
+    <h1 class="title">Instruments at any frequency</h1>
+    <p class="lede">Audition the built-in instruments on arbitrary pitches: a single tone, a chord of ratios or cents above a reference, or a glide between two of them. Nothing here is rounded to a scale.</p>
+  </div>
+
+  <section class="panel" aria-labelledby="h-instrument">
+    <h2 id="h-instrument" class="heading">Instrument</h2>
+    <div class="grid">
+      <label class="field"><span>Preset</span><select id="preset"></select></label>
+      <label class="field"><span>Reference 1/1 (Hz)</span><input id="ref" class="num" type="number" min="15" max="16000" step="any" value="261.6256"></label>
+      <label class="field"><span>Dynamic</span><input id="dynamic" type="range" min="0.01" max="0.3" step="0.01" value="0.14"><output id="dynamic-out" class="num">0.14</output></label>
+      <label class="field"><span>Duration (s)</span><input id="duration" class="num" type="number" min="0.1" max="20" step="0.1" value="2.5"></label>
+    </div>
+    <p class="info num" id="info">&nbsp;</p>
+    <p class="caption" id="description">&nbsp;</p>
+  </section>
+
+  <section class="panel" aria-labelledby="h-pitches">
+    <h2 id="h-pitches" class="heading">Pitches</h2>
+    <label class="field wide"><span>Chord (ratios such as 7/4, or cents such as 386.31c, separated by spaces)</span>
+      <input id="chord" class="num" type="text" spellcheck="false" autocomplete="off" value="1/1 5/4 3/2 7/4"></label>
+    <div class="grid">
+      <label class="field"><span>Glide from</span><input id="glide-from" class="num" type="text" spellcheck="false" value="1/1"></label>
+      <label class="field"><span>Glide to</span><input id="glide-to" class="num" type="text" spellcheck="false" value="9/8"></label>
+    </div>
+    <ol class="pitches num" id="pitch-list" aria-label="Chord frequencies"></ol>
+  </section>
+
+  <section class="panel" aria-labelledby="h-measure">
+    <h2 id="h-measure" class="heading">Measurement</h2>
+    <p class="caption">Renders the chord offline through the same engine and output protector, at 48 kHz, without sounding it.</p>
+    <div class="row"><button type="button" id="measure" class="btn">Measure the chord</button></div>
+    <dl class="readout num" id="readout">
+      <div><dt>Peak</dt><dd id="m-peak">—</dd></div>
+      <div><dt>RMS, sustain</dt><dd id="m-rms">—</dd></div>
+      <div><dt>Lowest partial</dt><dd id="m-f0">—</dd></div>
+      <div><dt>Render</dt><dd id="m-time">—</dd></div>
+    </dl>
+  </section>
+
+  <p class="status" id="status" role="status" aria-live="polite">Press a button below to start audio.</p>
+</main>
+
+<footer class="controlbar">
+  <button type="button" id="tone" class="btn">Tone</button>
+  <button type="button" id="play" class="btn primary">Play chord</button>
+  <button type="button" id="glide" class="btn">Glide</button>
+</footer>
+<script type="module" src="./lab.mjs"></script>
+</body>
+</html>
