@@ -31,11 +31,11 @@ The audit is on branch `audit/performance-2026-12-13` (`docs/audit-2026-12-13/`)
 
 | # | Action | Tasks | State |
 |---|---|---|---|
-| 1 | Chunk the WAV export | G-1.1 | XenSound done (`createOfflineRender` windows). XenStudio `renderSong` is on its branch `perf/chunked-export`, not merged; its equivalence test is flaky (dry case passed, then failed with 11 561 LSB on the same code) and needs fixing first. |
-| 2 | Instrument the budget | G-0.1, G-0.2, G-0.3, G-0.5 | XenSound done. XenStudio's warning before Play (G-0.3) is on a local branch and needs XenStudio's XenSound pin moved to `dev`; the calibration settings UI (G-0.5) is not started. |
+| 1 | Chunk the WAV export | G-1.1 | XenSound done (`createOfflineRender` windows). XenStudio `renderSong` is on `perf/chunked-export` (and `perf/xensound-audit`), not merged to `main`. Its equivalence test failed twice in earlier runs (dry case, up to 11 561 LSB) but passed in the last six (≤ 1 LSB); cause not found. |
+| 2 | Instrument the budget | G-0.1, G-0.2, G-0.3, G-0.5 | XenSound done. XenStudio's warning before Play (G-0.3) is on `perf/xensound-audit`. The calibration settings UI in XenStudio (G-0.5) is not started. |
 | 3 | Fix effects racks | G-2.1, G-4.1, G-4.2, G-2.4, G-1.2 | Done (plus G-4.5, a 2× rack drive charged 8 OVE). G-4.2 helps quiet and sparse material; loud reverbs reach their modelled tail first. |
-| 4 | Cull muted tracks, share the tempo table | G-2.2, G-2.3 | XenSound side of G-2.3 done (`prepareTempoTable`, 23.2 KB → 1.0 KB per voice). **Next:** XenStudio sends one table per run, and culls muted tracks (G-2.2). |
-| 5 | Centralized polyphonic worklet, then decide on WASM SIMD | G-5.1, G-5.2 | Not started. |
+| 4 | Cull muted tracks, share the tempo table | G-2.2, G-2.3 | Done: `prepareTempoTable` (23.2 KB → 1.0 KB per voice); XenStudio sends one table per run and culls muted tracks, on `perf/xensound-audit`. |
+| 5 | Centralized polyphonic worklet, then decide on WASM SIMD | G-5.1, G-5.2 | **Next.** Not started. |
 
 Also done: G-1.3, G-1.4, G-1.5, G-1.6 (correctness), G-3.1 (overload policies). Not started: G-0.4
 (benchmarks in CI), G-3.3 (profiles), G-4.3 (shared sends), G-4.4 (adaptive oversampling), G-6.x.
@@ -52,8 +52,9 @@ Also done: G-1.3, G-1.4, G-1.5, G-1.6 (correctness), G-3.1 (overload policies). 
   tracking during glides.
 - **Reference-laptop checks.** `calibrateDevice` vs the bench `ceiling` (G-0.5 asks for ±25%), and a
   rerun of `bench/fx-cost.mjs` to confirm the 2×/4× drive ratio (measured only on a Linux container).
-- **XenStudio pin.** XenStudio pins XenSound `38306bc` (`main`); none of the audit work reaches it
-  until the pin moves.
+- **XenStudio.** Its branch `perf/xensound-audit` (on `perf/chunked-export`) pins XenSound `dev`
+  `80d1687` and carries the audit's XenStudio work; XenStudio `main` still pins `38306bc` until it
+  merges. Its full browser suite passed in Chromium; Firefox and WebKit were not run.
 - **Listening:** the rack drive at 2× oversampling (more aliasing than 4× above 16 kHz).
 - **Owner review** of D-037 to D-055.
 
