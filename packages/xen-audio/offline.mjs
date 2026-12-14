@@ -27,6 +27,10 @@ export {offlineAdapter};
  * near their notes, so a render costs O(notes) instead of O(notes × song length), with the same
  * output up to float summation order (D-019). Where OfflineAudioContext.suspend() is missing,
  * window(0, Infinity, engine) runs once before rendering (upfront scheduling).
+ *
+ * Before rendering starts and before each resume, the render waits for the audio processors of the
+ * voices just scheduled to be constructed (engine.processorsReady()): offline rendering runs far
+ * faster than real time, so leadSeconds is only milliseconds of wall time (Stage 1, 1.1).
  */
 export async function createOfflineRender({seconds, sampleRate = 48000, channels = 2, engineOptions = {}, clock} = {}) {
   if (!Number.isFinite(seconds) || seconds <= 0 || seconds > 3600) throw new RangeError('seconds must be within (0, 3600].');
@@ -54,7 +58,10 @@ export async function createOfflineRender({seconds, sampleRate = 48000, channels
       if (t >= end) return;
       context.suspend(t).then(async () => {
         try {
-          if (!errors.length) await window(t + leadSeconds, (k + 1) * chunkSeconds + leadSeconds, engine);
+          if (!errors.length) {
+            await window(t + leadSeconds, (k + 1) * chunkSeconds + leadSeconds, engine);
+            await engine.processorsReady();
+          }
           arm(k + 1);
         } catch (error) { errors.push(error); }
         await context.resume();
@@ -64,6 +71,7 @@ export async function createOfflineRender({seconds, sampleRate = 48000, channels
   }
   return {engine, context, async render({window, chunkSeconds = 1, leadSeconds = 0.25} = {}) {
     if (window !== undefined) await scheduleChunked(window, chunkSeconds, leadSeconds);
+    await engine.processorsReady();
     const status = engine.getStatus();
     const shift = Math.round(status.outputStageLatencyMs * sampleRate / 1000);
     const buffer = await context.startRendering();

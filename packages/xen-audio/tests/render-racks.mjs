@@ -117,10 +117,14 @@ async function run(engine) {
         const knots = {t: [], b: []};   // 80 -> 160 bpm ramp over 20 s, 0.1 s knots
         for (let k = 0, beat = 0; k <= 400; k++) { const t = k * 0.1; knots.t.push(t); knots.b.push(beat); beat += 0.1 * (80 + 4 * (t + 0.05)) / 60; }
         const notes = [[1.0, 2.2], [4.3, 1.5], [7.7, 2.0]];
-        async function play(shared) {
+        // mode: 'inline' (knots per voice), 'shared' (one table), 'evicted' (the table was deleted from
+        // the audio thread after four newer ones: its voices carry their knots, Stage 1 1.2).
+        async function play(mode) {
+          const shared = mode !== 'inline';
           const r = await render({seconds: 13, channels: 2, engineOptions: {outputLimiter: false}});
           await r.engine.prepareInstruments([inst]);
           const table = shared ? await r.engine.prepareTempoTable(knots) : null;
+          if (mode === 'evicted') for (let i = 1; i <= 4; i++) await r.engine.prepareTempoTable({t: knots.t, b: knots.b.map(x => x * (1 + i / 1000))});
           r.engine.scheduleInstrumentVoices(notes.map(([on, dur], i) => {
             const until = on + dur + 2;
             let beats = table;
@@ -131,9 +135,11 @@ async function run(engine) {
           }), {groupId: 'g'});
           return (await r.render()).channels;
         }
-        const inline = await play(false), shared = await play(true);
+        const inline = await play('inline'), shared = await play('shared'), evicted = await play('evicted');
         const d = Math.max(maxDiff(inline[0], shared[0]), maxDiff(inline[1], shared[1]));
         check('a shared tempo table sounds like the same knots inline (synced LFO and delay, <= 1e-6)', d <= 1e-6 && peak(inline[0]) > 1e-3, {maxDiff: d, peak: peak(inline[0])});
+        const e = Math.max(maxDiff(inline[0], evicted[0]), maxDiff(inline[1], evicted[1]));
+        check('an evicted tempo table: its voices carry their knots and sound the same (<= 1e-6)', e <= 1e-6, {maxDiff: e});
       }
       return results;
     }, base);

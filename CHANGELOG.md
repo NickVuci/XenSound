@@ -137,6 +137,24 @@ From the 2026-12-13 audio performance audit (`docs/audit-2026-12-13`, branch `au
   demand in Chromium and Firefox and keeps the results as artifacts; `mode=baseline` (or a push to a
   `bench/**` branch) writes a new baseline.
 
+### Stage 1 of the readiness plan
+
+- **Tempo tables no longer accumulate on the audio thread** (1.2). `prepareTempoTable` now names a
+  table by its content, so preparing the same tempo map again (every Play and seek) reuses one table
+  instead of posting a new one. Tables no voice uses are deleted from the audio thread once four newer
+  ones have been prepared; a table in use is kept until its last voice ends. A handle stays valid after
+  its table is deleted (or before it is prepared in a context): its voices carry the knots they can
+  reach, which sound the same. Scheduling with such a handle no longer throws.
+- **Offline renders wait for their voices' processors** (1.1). AudioWorklet processors are constructed
+  asynchronously, and an offline render runs far faster than real time, so the 0.25 s lead of chunked
+  rendering is only milliseconds of wall time. New `engine.processorsReady({timeoutMs})` resolves once
+  every processor the engine created in an offline context has announced itself; `createOfflineRender`
+  awaits it before rendering and before each chunk resumes. Apps with their own chunked loop (XenStudio's
+  WAV export) should await it too.
+- **A late voice in an offline render is an error** (1.1). A hybrid voice whose processor starts after
+  its onset frame in an offline render reports `… started N ms after its onset in an offline render`
+  through `onError` (so `render()` rejects) instead of playing the note late.
+
 ## 0.2.0 — 2026-12-12: foundation hardening
 
 - **Output limiter** ahead of the protector (D-043). Dense chords and full-dynamic notes are turned

@@ -4,6 +4,8 @@
 // dense song. Racks are built when their first voice is scheduled, as in playback; reverb and delay
 // racks are time-invariant, so the song with reverb racks matches too. (A chorus LFO starts when its
 // rack is built, so chorus patches can differ in LFO phase from an upfront render: not tested here.)
+// Stage 1, 1.1: a render waits for its voices' audio processors before it resumes (processorsReady), so
+// repeated chunked renders are identical, and a voice that starts after its onset is an error.
 // Browsers: XEN_BROWSERS=chromium,firefox,webkit (default chromium). PLAYWRIGHT_CHANNEL=chrome uses
 // an installed Chrome instead of Playwright's Chromium.
 import {pathToFileURL} from 'node:url';
@@ -60,6 +62,37 @@ async function run(engine) {
         check('chunked: one window per second, few voices alive at a time', hasSuspend ? ch.windows === Math.ceil(seconds) && ch.peakVoices <= 40 : ch.windows === 1,
           {windows: ch.windows, peakVoices: ch.peakVoices, suspend: hasSuspend});
         check('chunked is faster than upfront on a dense song', !hasSuspend || ch.ms < up.ms, {upfrontMs: Math.round(up.ms), chunkedMs: Math.round(ch.ms)});
+        let again = 0;
+        for (let i = 0; i < 3; i++) {
+          const next = await render(events, seconds, true);
+          again = Math.max(again, maxDiff(ch.channels[0], next.channels[0]), maxDiff(ch.channels[1], next.channels[1]));
+        }
+        check('chunked renders are repeatable: three more equal the first (<= 1e-6)', again <= 1e-6, {maxDiff: again});
+      }
+      {
+        // Voices scheduled before rendering announce their processors; processorsReady resolves true
+        // (where the browser delivers the announcements; elsewhere false after its timeout).
+        const r = await createOfflineRender({seconds: 1});
+        await r.engine.prepareInstruments(dry);
+        r.engine.scheduleInstrumentVoices(song(dry, 12), {groupId: 'g'});
+        const t0 = performance.now(), ready = await r.engine.processorsReady();
+        const chromium = /Chrome\//.test(navigator.userAgent);
+        check('processorsReady() resolves once the voices are constructed', chromium ? ready === true : typeof ready === 'boolean',
+          {ready, ms: Math.round(performance.now() - t0)});
+        // A voice whose processor starts after its onset frame is an error, not a silently late note:
+        // the engine is told the time is 0 (clock) while the render is suspended at 1 s, so a note at
+        // 0.3 s is created after its onset.
+        if (hasSuspend) {
+          const late = await createOfflineRender({seconds: 2, clock: () => 0});
+          await late.engine.prepareInstruments(dry);
+          let scheduled = false;
+          const error = await late.render({chunkSeconds: 1, window(from, to, engine) {
+            if (from < 1 || scheduled) return;
+            scheduled = true;
+            engine.scheduleInstrumentVoices([{voiceId: 'late', onsetAudioSeconds: 0.3, releaseAudioSeconds: 1.8, frequencyHz: 220, dynamic: 0.14, instrument: dry[0]}], {groupId: 'g'});
+          }}).then(() => null, e => e);
+          check('a voice that starts after its onset in an offline render is reported', scheduled && /after its onset in an offline render/.test(String(error)), String(error));
+        }
       }
       if (wet.length) {
         const events = song(wet, 120), seconds = 0.6 + 120 * 0.05 + 3;

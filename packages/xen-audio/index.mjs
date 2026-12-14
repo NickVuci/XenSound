@@ -132,8 +132,21 @@ export function createXenAudioEngine({
   // Sums return to exactly 0 when nothing holds them, so float residue never accumulates.
   function charge(owner, cost) { ove[owner] += cost; holders[owner]++; }
   function discharge(owner, cost) { if (--holders[owner] <= 0) { holders[owner] = 0; ove[owner] = 0; } else ove[owner] -= cost; }
-  function addVoice(voice) { voices.add(voice); charge('voices', voice.cost ?? 1); }
-  function removeVoice(voice) { if (voices.delete(voice)) discharge('voices', voice.cost ?? 1); }
+  // Live voices per shared tempo table (voice.tempo, G-2.3): a table in use is never evicted.
+  const tempoUse = new Map();
+  function addVoice(voice) {
+    voices.add(voice);
+    charge('voices', voice.cost ?? 1);
+    if (voice.tempo) tempoUse.set(voice.tempo, (tempoUse.get(voice.tempo) ?? 0) + 1);
+  }
+  function removeVoice(voice) {
+    if (!voices.delete(voice)) return;
+    discharge('voices', voice.cost ?? 1);
+    if (!voice.tempo) return;
+    const n = tempoUse.get(voice.tempo) - 1;
+    if (n > 0) tempoUse.set(voice.tempo, n);
+    else { tempoUse.delete(voice.tempo); evictTempoTables(); }
+  }
   const round = x => Math.round(x * 100) / 100;
   /** The budget error names what holds the budget: voices, effects racks and mixer, new work included. */
   function budgetError(required, extra = {}) {
@@ -738,7 +751,9 @@ export function createXenAudioEngine({
         cache(key, make) {
           if (!cached.has(key)) cached.set(key, make());
           return cached.get(key);
-        }
+        },
+        /** Drop a cached resource, so the next cache() call makes it again. */
+        forget(key) { cached.delete(key); }
       };
       contextResources.set(ctx, r);
     }
@@ -771,6 +786,7 @@ export function createXenAudioEngine({
     return value;
   }
   const SILENT = Object.freeze({silent: true});
+  const tempoOf = timing => timing?.beats?.tempoTable ? timing.beats : null;
 
   /** Build one instrument voice through the shared shell. `release` null = held voice. */
   function createInstrumentVoice({hz, points, at, release, definition, values, dynamic, seed, expression, expressionElapsed = 0, busId, direct,
@@ -818,7 +834,7 @@ export function createXenAudioEngine({
           resources: resourcesFor(context), onEnded: ended});
       } catch (error) { insert?.release(); throw error; }
       voice = {pooled: handle, sources: [], nodes: [], gate: null, startedAt: at, releaseAt: null, ended: false, group,
-        revision: voiceRevision, cost, handle: null, musicalReleaseAt: release, extraSources: [], insert};
+        revision: voiceRevision, cost, handle: null, musicalReleaseAt: release, extraSources: [], insert, tempo: tempoOf(timing)};
       addVoice(voice);
       return voice;
     }
@@ -855,7 +871,7 @@ export function createXenAudioEngine({
     if (built.stopAt != null) for (const s of extra.sources) s.stop(built.stopAt);
     const voice = {sources, nodes: [...built.nodes, ...extra.nodes, ...(modGain ? [modGain] : []), gate], gate, startedAt: at,
       releaseAt: null, ended: false, group, revision: voiceRevision, cost, handle: built, musicalReleaseAt: release,
-      extraSources: extra.sources, insert};
+      extraSources: extra.sources, insert, tempo: tempoOf(timing)};
     addVoice(voice);
     let remaining = lifetime.length;
     for (const source of lifetime) source.onended = () => {
@@ -1041,12 +1057,30 @@ export function createXenAudioEngine({
   }
 
   // Shared tempo tables (G-2.3): one validated, frozen beat clock per run instead of a copy per voice.
+  // A table's id is its content, so preparing the same tempo map again (every Play and seek) reuses it.
+  // Tables are deleted from the audio thread once no voice uses them and TEMPO_KEEP newer ones have
+  // been prepared; a handle stays valid after that, and its voices carry their own knots instead.
   const tempoTables = new WeakSet();
+  const tempoById = new Map();   // id -> handle, least recently prepared first
+  const TEMPO_KEEP = 4;
   let tempoSequence = 0;
+  function tempoId(t, b) {
+    const knots = new Float64Array(t.length * 2);
+    knots.set(t); knots.set(b, t.length);
+    const words = new Uint32Array(knots.buffer);
+    let h1 = 0x811c9dc5, h2 = 0x9747b28c;
+    for (let i = 0; i < words.length; i++) {
+      h1 = Math.imul(h1 ^ words[i], 0x01000193);
+      h2 = Math.imul(h2 ^ words[i], 0x5bd1e995); h2 ^= h2 >>> 15;
+    }
+    return 'tempo-' + (h1 >>> 0).toString(36) + '-' + (h2 >>> 0).toString(36) + '-' + t.length;
+  }
+  const sameKnots = (handle, t, b) => handle.t.length === t.length && handle.t.every((x, i) => x === t[i]) && handle.b.every((x, i) => x === b[i]);
   /**
    * Validate a project beat clock {t: project seconds (strictly increasing), b: beats (nondecreasing)},
    * at most 65 536 knots, and post it to every engine that keeps one per context. Resolves a frozen
-   * handle {tempoTable, t, b} to pass as voice timing `beats` (with `until`).
+   * handle {tempoTable, t, b} to pass as voice timing `beats` (with `until`). The same knots give the
+   * same handle while it is among the recently prepared or in use.
    */
   async function prepareTempoTable({t, b} = {}) {
     if (disposed) throw Error('Audio engine is disposed.');
@@ -1055,13 +1089,47 @@ export function createXenAudioEngine({
         t.length < 1 || t.length > 65536 || Array.prototype.some.call(t, (x, i) => !fin(x) || (i && !(x > t[i - 1]))) ||
         Array.prototype.some.call(b, (x, i) => !fin(x) || (i && x < b[i - 1])))
       throw new RangeError('Invalid tempo table.');
-    const handle = Object.freeze({tempoTable: 'tempo-' + (++tempoSequence), t: Object.freeze(Array.from(t)), b: Object.freeze(Array.from(b))});
-    tempoTables.add(handle);
+    let id = tempoId(t, b), handle = tempoById.get(id) ?? null;
+    if (handle && !sameKnots(handle, t, b)) { id += '.' + (++tempoSequence); handle = null; }   // hash collision: keep both
+    if (handle) tempoById.delete(id);
+    else {
+      handle = Object.freeze({tempoTable: id, t: Object.freeze(Array.from(t)), b: Object.freeze(Array.from(b))});
+      tempoTables.add(handle);
+    }
+    tempoById.set(id, handle);   // most recently prepared last
     if (context && context.state !== 'closed') {
       const r = resourcesFor(context);
       for (const engine of registeredEngines()) if (engine.prepareTempo) await engine.prepareTempo({context, resources: r, table: handle});
     }
+    evictTempoTables();
     return handle;
+  }
+  /** Delete tables no voice uses, oldest first, until at most TEMPO_KEEP remain (in-use tables stay). */
+  function evictTempoTables() {
+    let excess = tempoById.size - TEMPO_KEEP;
+    if (excess <= 0) return;
+    const r = context && context.state !== 'closed' ? resourcesFor(context) : null;
+    for (const [id, handle] of tempoById) {
+      if (excess <= 0) break;
+      if (tempoUse.has(handle)) continue;
+      tempoById.delete(id);
+      excess--;
+      if (r) for (const engine of registeredEngines()) { try { engine.releaseTempo?.({context, resources: r, table: handle}); } catch (error) { onError(error); } }
+    }
+  }
+
+  /**
+   * Offline renders (Stage 1, 1.1): resolves once the audio processors the engines created in this
+   * context are constructed, so a render suspended to schedule the next window can resume without
+   * starting a voice late. true when all reported in time; false after timeoutMs (the render may go on:
+   * a voice that starts late is still reported through onError). Live contexts resolve true at once.
+   */
+  async function processorsReady({timeoutMs = 2000} = {}) {
+    if (disposed || !context) return true;
+    const r = resourcesFor(context);
+    let ok = true;
+    for (const engine of registeredEngines()) if (engine.settle && (await engine.settle({context, resources: r, timeoutMs})) === false) ok = false;
+    return ok;
   }
 
   /** Change the OVE budget (profiles, G-3.3). Voices already admitted keep playing. */
@@ -1141,6 +1209,7 @@ export function createXenAudioEngine({
     startInstrumentVoice,
     prepareInstruments,
     prepareTempoTable,
+    processorsReady,
     getInstrumentInfo,
     /**
      * D-025 extension points for the xensound layer (mixer, effects). `router(busId)` returns the
