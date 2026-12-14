@@ -1,0 +1,684 @@
+{
+ "date": "2026-12-14T02:38:07.183Z",
+ "channel": "chrome",
+ "summary": {
+  "G-0.5 probe vs ceiling (per-node)": {
+   "probeVoices": 128,
+   "ceilingVoices": 192,
+   "ratio": 0.67,
+   "pass": false,
+   "probeSeconds": [
+    5.26,
+    5.78,
+    7.71
+   ]
+  },
+  "G-5.1 pool vs per-node ceiling": {
+   "poolVoices": 192,
+   "nodeVoices": 192,
+   "ratio": 1,
+   "pass": false,
+   "poolProbeVoices": 256
+  },
+  "G-4.5 drive 2x/4x ratio": {
+   "drive2x": 6.91,
+   "drive4x": 12.67,
+   "ratio": 0.545,
+   "chorus": 4.76,
+   "delay": 5.13,
+   "charged": "assumes 0.57 (drive charged 8 OVE)"
+  }
+ },
+ "live": {
+  "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+  "cores": 24,
+  "probes": [
+   {
+    "capacityVoices": 3,
+    "capacityOVE": 19.2,
+    "capacityMicrosPerSecond": 12750,
+    "microsPerVoiceSecond": 4250,
+    "voiceOVE": 6.4,
+    "stable": true,
+    "voicePool": false,
+    "steps": [
+     {
+      "phase": "ramp",
+      "voices": 8,
+      "clockRatio": 0,
+      "underruns": 0,
+      "stable": false
+     },
+     {
+      "phase": "verify",
+      "voices": 4,
+      "clockRatio": 1.0051,
+      "underruns": 2,
+      "stable": false
+     },
+     {
+      "phase": "verify",
+      "voices": 2,
+      "clockRatio": 0.998,
+      "underruns": 0,
+      "stable": true
+     },
+     {
+      "phase": "verify",
+      "voices": 3,
+      "clockRatio": 1.0086,
+      "underruns": 0,
+      "stable": true
+     }
+    ],
+    "seconds": 5.26,
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+    "date": "2026-12-14T02:35:40.087Z"
+   },
+   {
+    "capacityVoices": 192,
+    "capacityOVE": 1228.8,
+    "capacityMicrosPerSecond": 630000,
+    "microsPerVoiceSecond": 3281.25,
+    "voiceOVE": 6.4,
+    "stable": true,
+    "voicePool": false,
+    "steps": [
+     {
+      "phase": "ramp",
+      "voices": 8,
+      "clockRatio": 0.9891,
+      "underruns": 0,
+      "stable": true
+     },
+     {
+      "phase": "ramp",
+      "voices": 16,
+      "clockRatio": 1.012,
+      "underruns": 0,
+      "stable": true
+     },
+     {
+      "phase": "ramp",
+      "voices": 32,
+      "clockRatio": 1.0143,
+      "underruns": 1,
+      "stable": true
+     },
+     {
+      "phase": "ramp",
+      "voices": 64,
+      "clockRatio": 1.0118,
+      "underruns": 0,
+      "stable": true
+     },
+     {
+      "phase": "ramp",
+      "voices": 128,
+      "clockRatio": 1.0139,
+      "underruns": 0,
+      "stable": true
+     },
+     {
+      "phase": "ramp",
+      "voices": 256,
+      "clockRatio": 0.9339,
+      "underruns": 0,
+      "stable": false
+     },
+     {
+      "phase": "verify",
+      "voices": 128,
+      "clockRatio": 0.9931,
+      "underruns": 1,
+      "stable": true
+     },
+     {
+      "phase": "verify",
+      "voices": 192,
+      "clockRatio": 1.0032,
+      "underruns": 0,
+      "stable": true
+     }
+    ],
+    "seconds": 5.78,
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+    "date": "2026-12-14T02:35:45.863Z"
+   },
+   {
+    "capacityVoices": 128,
+    "capacityOVE": 819.2,
+    "capacityMicrosPerSecond": 396000,
+    "microsPerVoiceSecond": 3093.75,
+    "voiceOVE": 6.4,
+    "stable": true,
+    "voicePool": false,
+    "steps": [
+     {
+      "phase": "ramp",
+      "voices": 8,
+      "clockRatio": 0.9888,
+      "underruns": 0,
+      "stable": true
+     },
+     {
+      "phase": "ramp",
+      "voices": 16,
+      "clockRatio": 0.9991,
+      "underruns": 0,
+      "stable": true
+     },
+     {
+      "phase": "ramp",
+      "voices": 32,
+      "clockRatio": 1.0129,
+      "underruns": 1,
+      "stable": true
+     },
+     {
+      "phase": "ramp",
+      "voices": 64,
+      "clockRatio": 0.9765,
+      "underruns": 0,
+      "stable": true
+     },
+     {
+      "phase": "ramp",
+      "voices": 128,
+      "clockRatio": 1.0182,
+      "underruns": 0,
+      "stable": true
+     },
+     {
+      "phase": "ramp",
+      "voices": 256,
+      "clockRatio": 1.0137,
+      "underruns": 0,
+      "stable": true
+     },
+     {
+      "phase": "ramp",
+      "voices": 512,
+      "clockRatio": 0.6696,
+      "underruns": 0,
+      "stable": false
+     },
+     {
+      "phase": "verify",
+      "voices": 256,
+      "clockRatio": 0.992,
+      "underruns": 3,
+      "stable": false
+     },
+     {
+      "phase": "verify",
+      "voices": 128,
+      "clockRatio": 0.977,
+      "underruns": 0,
+      "stable": true
+     },
+     {
+      "phase": "verify",
+      "voices": 192,
+      "clockRatio": 0.9506,
+      "underruns": 9,
+      "stable": false
+     }
+    ],
+    "seconds": 7.71,
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+    "date": "2026-12-14T02:35:53.575Z"
+   }
+  ],
+  "poolProbes": [
+   {
+    "capacityVoices": 384,
+    "capacityOVE": 2457.6,
+    "capacityMicrosPerSecond": 1168800,
+    "microsPerVoiceSecond": 3043.75,
+    "voiceOVE": 6.4,
+    "stable": true,
+    "voicePool": true,
+    "steps": [
+     {
+      "phase": "ramp",
+      "voices": 8,
+      "clockRatio": 0.9884,
+      "underruns": 0,
+      "stable": true
+     },
+     {
+      "phase": "ramp",
+      "voices": 16,
+      "clockRatio": 0.9765,
+      "underruns": 0,
+      "stable": true
+     },
+     {
+      "phase": "ramp",
+      "voices": 32,
+      "clockRatio": 0.9925,
+      "underruns": 1,
+      "stable": true
+     },
+     {
+      "phase": "ramp",
+      "voices": 64,
+      "clockRatio": 0.988,
+      "underruns": 0,
+      "stable": true
+     },
+     {
+      "phase": "ramp",
+      "voices": 128,
+      "clockRatio": 1.0141,
+      "underruns": 0,
+      "stable": true
+     },
+     {
+      "phase": "ramp",
+      "voices": 256,
+      "clockRatio": 1.0074,
+      "underruns": 0,
+      "stable": true
+     },
+     {
+      "phase": "ramp",
+      "voices": 512,
+      "clockRatio": 0.9589,
+      "underruns": 0,
+      "stable": false
+     },
+     {
+      "phase": "verify",
+      "voices": 256,
+      "clockRatio": 0.9989,
+      "underruns": 0,
+      "stable": true
+     },
+     {
+      "phase": "verify",
+      "voices": 384,
+      "clockRatio": 1.0012,
+      "underruns": 0,
+      "stable": true
+     }
+    ],
+    "seconds": 6.16,
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+    "date": "2026-12-14T02:37:32.882Z"
+   },
+   {
+    "capacityVoices": 256,
+    "capacityOVE": 1638.4,
+    "capacityMicrosPerSecond": 881600,
+    "microsPerVoiceSecond": 3443.75,
+    "voiceOVE": 6.4,
+    "stable": true,
+    "voicePool": true,
+    "steps": [
+     {
+      "phase": "ramp",
+      "voices": 8,
+      "clockRatio": 0.9892,
+      "underruns": 0,
+      "stable": true
+     },
+     {
+      "phase": "ramp",
+      "voices": 16,
+      "clockRatio": 1.0269,
+      "underruns": 0,
+      "stable": true
+     },
+     {
+      "phase": "ramp",
+      "voices": 32,
+      "clockRatio": 0.9873,
+      "underruns": 1,
+      "stable": true
+     },
+     {
+      "phase": "ramp",
+      "voices": 64,
+      "clockRatio": 1.0156,
+      "underruns": 0,
+      "stable": true
+     },
+     {
+      "phase": "ramp",
+      "voices": 128,
+      "clockRatio": 1.0272,
+      "underruns": 0,
+      "stable": true
+     },
+     {
+      "phase": "ramp",
+      "voices": 256,
+      "clockRatio": 1.0159,
+      "underruns": 0,
+      "stable": true
+     },
+     {
+      "phase": "ramp",
+      "voices": 512,
+      "clockRatio": 0.8583,
+      "underruns": 0,
+      "stable": false
+     },
+     {
+      "phase": "verify",
+      "voices": 256,
+      "clockRatio": 1.0028,
+      "underruns": 1,
+      "stable": true
+     },
+     {
+      "phase": "verify",
+      "voices": 384,
+      "clockRatio": 1.0022,
+      "underruns": 2,
+      "stable": false
+     }
+    ],
+    "seconds": 6.13,
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+    "date": "2026-12-14T02:37:39.008Z"
+   },
+   {
+    "capacityVoices": 96,
+    "capacityOVE": 614.4,
+    "capacityMicrosPerSecond": 301800,
+    "microsPerVoiceSecond": 3143.75,
+    "voiceOVE": 6.4,
+    "stable": true,
+    "voicePool": true,
+    "steps": [
+     {
+      "phase": "ramp",
+      "voices": 8,
+      "clockRatio": 0.9873,
+      "underruns": 0,
+      "stable": true
+     },
+     {
+      "phase": "ramp",
+      "voices": 16,
+      "clockRatio": 0.9794,
+      "underruns": 0,
+      "stable": true
+     },
+     {
+      "phase": "ramp",
+      "voices": 32,
+      "clockRatio": 0.9802,
+      "underruns": 1,
+      "stable": true
+     },
+     {
+      "phase": "ramp",
+      "voices": 64,
+      "clockRatio": 0.9975,
+      "underruns": 0,
+      "stable": true
+     },
+     {
+      "phase": "ramp",
+      "voices": 128,
+      "clockRatio": 1.019,
+      "underruns": 1,
+      "stable": true
+     },
+     {
+      "phase": "ramp",
+      "voices": 256,
+      "clockRatio": 0.9989,
+      "underruns": 0,
+      "stable": true
+     },
+     {
+      "phase": "ramp",
+      "voices": 512,
+      "clockRatio": 0.9741,
+      "underruns": 0,
+      "stable": true
+     },
+     {
+      "phase": "ramp",
+      "voices": 1024,
+      "clockRatio": 0.5169,
+      "underruns": 0,
+      "stable": false
+     },
+     {
+      "phase": "verify",
+      "voices": 512,
+      "clockRatio": 0.9216,
+      "underruns": 99,
+      "stable": false
+     },
+     {
+      "phase": "verify",
+      "voices": 256,
+      "clockRatio": 0.9844,
+      "underruns": 14,
+      "stable": false
+     },
+     {
+      "phase": "verify",
+      "voices": 128,
+      "clockRatio": 1.0005,
+      "underruns": 4,
+      "stable": false
+     },
+     {
+      "phase": "verify",
+      "voices": 64,
+      "clockRatio": 1.0009,
+      "underruns": 0,
+      "stable": true
+     },
+     {
+      "phase": "verify",
+      "voices": 96,
+      "clockRatio": 1.0016,
+      "underruns": 0,
+      "stable": true
+     }
+    ],
+    "seconds": 11.07,
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+    "date": "2026-12-14T02:37:50.079Z"
+   }
+  ],
+  "ceilingNodes": {
+   "capacityVoices": 192,
+   "capacityOVE": 1228.8,
+   "capacityMicrosPerSecond": 612000,
+   "microsPerVoiceSecond": 3187.5,
+   "voiceOVE": 6.4,
+   "stable": true,
+   "voicePool": false,
+   "steps": [
+    {
+     "phase": "ramp",
+     "voices": 8,
+     "clockRatio": 0.9986,
+     "underruns": 0,
+     "stable": true
+    },
+    {
+     "phase": "ramp",
+     "voices": 12,
+     "clockRatio": 0.9986,
+     "underruns": 0,
+     "stable": true
+    },
+    {
+     "phase": "ramp",
+     "voices": 16,
+     "clockRatio": 0.9997,
+     "underruns": 0,
+     "stable": true
+    },
+    {
+     "phase": "ramp",
+     "voices": 24,
+     "clockRatio": 1.0013,
+     "underruns": 0,
+     "stable": true
+    },
+    {
+     "phase": "ramp",
+     "voices": 32,
+     "clockRatio": 0.9997,
+     "underruns": 0,
+     "stable": true
+    },
+    {
+     "phase": "ramp",
+     "voices": 48,
+     "clockRatio": 0.9996,
+     "underruns": 0,
+     "stable": true
+    },
+    {
+     "phase": "ramp",
+     "voices": 64,
+     "clockRatio": 1.0008,
+     "underruns": 0,
+     "stable": true
+    },
+    {
+     "phase": "ramp",
+     "voices": 96,
+     "clockRatio": 0.9987,
+     "underruns": 0,
+     "stable": true
+    },
+    {
+     "phase": "ramp",
+     "voices": 128,
+     "clockRatio": 1.0008,
+     "underruns": 0,
+     "stable": true
+    },
+    {
+     "phase": "ramp",
+     "voices": 192,
+     "clockRatio": 0.9959,
+     "underruns": 0,
+     "stable": true
+    },
+    {
+     "phase": "ramp",
+     "voices": 256,
+     "clockRatio": 0.9909,
+     "underruns": 16,
+     "stable": false
+    }
+   ],
+   "seconds": 46.58,
+   "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+   "date": "2026-12-14T02:36:40.157Z"
+  },
+  "ceilingPool": {
+   "capacityVoices": 192,
+   "capacityOVE": 1228.8,
+   "capacityMicrosPerSecond": 654000,
+   "microsPerVoiceSecond": 3406.25,
+   "voiceOVE": 6.4,
+   "stable": true,
+   "voicePool": true,
+   "steps": [
+    {
+     "phase": "ramp",
+     "voices": 8,
+     "clockRatio": 0.9987,
+     "underruns": 0,
+     "stable": true
+    },
+    {
+     "phase": "ramp",
+     "voices": 12,
+     "clockRatio": 0.9975,
+     "underruns": 0,
+     "stable": true
+    },
+    {
+     "phase": "ramp",
+     "voices": 16,
+     "clockRatio": 0.9992,
+     "underruns": 0,
+     "stable": true
+    },
+    {
+     "phase": "ramp",
+     "voices": 24,
+     "clockRatio": 0.9996,
+     "underruns": 0,
+     "stable": true
+    },
+    {
+     "phase": "ramp",
+     "voices": 32,
+     "clockRatio": 0.9992,
+     "underruns": 0,
+     "stable": true
+    },
+    {
+     "phase": "ramp",
+     "voices": 48,
+     "clockRatio": 0.9983,
+     "underruns": 0,
+     "stable": true
+    },
+    {
+     "phase": "ramp",
+     "voices": 64,
+     "clockRatio": 0.9995,
+     "underruns": 0,
+     "stable": true
+    },
+    {
+     "phase": "ramp",
+     "voices": 96,
+     "clockRatio": 0.9986,
+     "underruns": 0,
+     "stable": true
+    },
+    {
+     "phase": "ramp",
+     "voices": 128,
+     "clockRatio": 1.0017,
+     "underruns": 0,
+     "stable": true
+    },
+    {
+     "phase": "ramp",
+     "voices": 192,
+     "clockRatio": 1.0001,
+     "underruns": 1,
+     "stable": true
+    },
+    {
+     "phase": "ramp",
+     "voices": 256,
+     "clockRatio": 1,
+     "underruns": 3,
+     "stable": false
+    }
+   ],
+   "seconds": 46.56,
+   "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+   "date": "2026-12-14T02:37:26.719Z"
+  }
+ },
+ "drive": {
+  "drive2x": 6.91,
+  "drive4x": 12.67,
+  "ratio": 0.545,
+  "chorus": 4.76,
+  "delay": 5.13
+ }
+}

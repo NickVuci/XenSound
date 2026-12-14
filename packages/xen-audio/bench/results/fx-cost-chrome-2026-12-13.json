@@ -1,0 +1,203 @@
+{
+ "note": "bench/fx-cost.mjs, Chrome (installed, headless), two sessions of 3 runs each; OVE relative to a basic oscillator voice in the same session. Audit 2026-12-13, G-2.4.",
+ "runs": [
+  {
+   "env": {
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+    "cores": 24,
+    "date": "2026-12-13T17:29:31.586Z",
+    "runs": 3
+   },
+   "msPerOVESecond": 0.46968749999650755,
+   "model": {
+    "drive": 2,
+    "chorus": 3,
+    "delay": 5,
+    "reverbPerSecond": 18,
+    "trim": 0
+   },
+   "rows": [
+    {
+     "stage": "drive",
+     "param": 0.5,
+     "racks": 8,
+     "ms": 523,
+     "baselineMs": 7,
+     "measuredOVE": 13.75,
+     "modelOVE": 2
+    },
+    {
+     "stage": "chorus",
+     "param": 0.5,
+     "racks": 8,
+     "ms": 209,
+     "baselineMs": 7,
+     "measuredOVE": 5.38,
+     "modelOVE": 3
+    },
+    {
+     "stage": "delay",
+     "param": 0.3,
+     "racks": 8,
+     "ms": 207,
+     "baselineMs": 7,
+     "measuredOVE": 5.33,
+     "modelOVE": 5
+    },
+    {
+     "stage": "reverb",
+     "param": 0.5,
+     "racks": 2,
+     "ms": 144,
+     "baselineMs": 7,
+     "measuredOVE": 14.61,
+     "modelOVE": 9
+    },
+    {
+     "stage": "reverb",
+     "param": 1,
+     "racks": 2,
+     "ms": 183,
+     "baselineMs": 7,
+     "measuredOVE": 18.75,
+     "modelOVE": 18
+    },
+    {
+     "stage": "reverb",
+     "param": 2,
+     "racks": 2,
+     "ms": 405,
+     "baselineMs": 7,
+     "measuredOVE": 42.42,
+     "modelOVE": 36
+    },
+    {
+     "stage": "reverb",
+     "param": 3,
+     "racks": 2,
+     "ms": 547,
+     "baselineMs": 7,
+     "measuredOVE": 57.56,
+     "modelOVE": 54
+    },
+    {
+     "stage": "reverb",
+     "param": 4.5,
+     "racks": 2,
+     "ms": 874,
+     "baselineMs": 7,
+     "measuredOVE": 92.31,
+     "modelOVE": 81
+    },
+    {
+     "stage": "reverb",
+     "param": 8,
+     "racks": 2,
+     "ms": 1565,
+     "baselineMs": 7,
+     "measuredOVE": 165.9,
+     "modelOVE": 144
+    }
+   ]
+  },
+  {
+   "env": {
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+    "cores": 24,
+    "date": "2026-12-13T17:29:50.394Z",
+    "runs": 3
+   },
+   "msPerOVESecond": 0.45957031249417923,
+   "model": {
+    "drive": 2,
+    "chorus": 3,
+    "delay": 5,
+    "reverbPerSecond": 18,
+    "trim": 0
+   },
+   "rows": [
+    {
+     "stage": "drive",
+     "param": 0.5,
+     "racks": 8,
+     "ms": 479,
+     "baselineMs": 7,
+     "measuredOVE": 12.83,
+     "modelOVE": 2
+    },
+    {
+     "stage": "chorus",
+     "param": 0.5,
+     "racks": 8,
+     "ms": 186,
+     "baselineMs": 7,
+     "measuredOVE": 4.86,
+     "modelOVE": 3
+    },
+    {
+     "stage": "delay",
+     "param": 0.3,
+     "racks": 8,
+     "ms": 168,
+     "baselineMs": 7,
+     "measuredOVE": 4.37,
+     "modelOVE": 5
+    },
+    {
+     "stage": "reverb",
+     "param": 0.5,
+     "racks": 2,
+     "ms": 131,
+     "baselineMs": 7,
+     "measuredOVE": 13.48,
+     "modelOVE": 9
+    },
+    {
+     "stage": "reverb",
+     "param": 1,
+     "racks": 2,
+     "ms": 259,
+     "baselineMs": 7,
+     "measuredOVE": 27.34,
+     "modelOVE": 18
+    },
+    {
+     "stage": "reverb",
+     "param": 2,
+     "racks": 2,
+     "ms": 392,
+     "baselineMs": 7,
+     "measuredOVE": 41.83,
+     "modelOVE": 36
+    },
+    {
+     "stage": "reverb",
+     "param": 3,
+     "racks": 2,
+     "ms": 553,
+     "baselineMs": 7,
+     "measuredOVE": 59.39,
+     "modelOVE": 54
+    },
+    {
+     "stage": "reverb",
+     "param": 4.5,
+     "racks": 2,
+     "ms": 795,
+     "baselineMs": 7,
+     "measuredOVE": 85.67,
+     "modelOVE": 81
+    },
+    {
+     "stage": "reverb",
+     "param": 8,
+     "racks": 2,
+     "ms": 1388,
+     "baselineMs": 7,
+     "measuredOVE": 150.25,
+     "modelOVE": 144
+    }
+   ]
+  }
+ ]
+}

@@ -7,7 +7,7 @@
 // oscillator path; every other instrument plays through a registered engine (the synthesis layer's
 // hybrid engine, D-049).
 import {validateInstance, resolveVoiceParameters, costPerVoice, tailSecondsFor} from './sound/instrument.mjs';
-import {findEngine, getExpressionHandler, getInstanceAdapter} from './sound/registry.mjs';
+import {findEngine, getExpressionHandler, getInstanceAdapter, registeredEngines} from './sound/registry.mjs';
 import {MIN_FREQUENCY, MAX_FREQUENCY, isAudibleFrequency} from "../xen-math/frequency.mjs";
 import {checkLimiterOptions, loadLimiter, createLimiterNode, limiterLatencyFrames, LIMITER_DEFAULTS} from './limiter.mjs';
 export {MIN_FREQUENCY, MAX_FREQUENCY, isAudibleFrequency, LIMITER_DEFAULTS};
@@ -57,16 +57,30 @@ export function audibleContextTime(context, performanceMs) {
 }
 
 export function createXenAudioEngine({
-  createContext = () =>
-    new (globalThis.AudioContext || globalThis.webkitAudioContext)({latencyHint: 'interactive'}),
+  // Called with {latencyHint} (setLatencyHint and profiles, G-3.3); a custom factory may ignore it.
+  createContext = ({latencyHint: hint = 'interactive'} = {}) =>
+    new (globalThis.AudioContext || globalThis.webkitAudioContext)({latencyHint: hint}),
+  latencyHint: initialLatencyHint = 'interactive',
   onError = () => {},
   maxVoices = 512, resumeTimeoutMs = 5000, budget = 512,
   // Output limiter ahead of the protector (limiter.mjs): true (defaults), false (protector only), or options.
-  outputLimiter = true
+  outputLimiter = true,
+  // Opt-in admission when a window exceeds the budget (G-3.1): 'stop' (default), 'admit-and-report', 'steal-releases'.
+  overloadPolicy: initialPolicy = 'stop', onOverload = () => {}
 } = {}) {
   const limiterOptions = checkLimiterOptions(outputLimiter);
-  if (!Number.isFinite(budget) || budget < 1 || budget > 1e6)
-    throw new RangeError('budget must be a number in [1, 1000000] OVE.');
+  const checkBudget = value => {
+    if (!Number.isFinite(value) || value < 1 || value > 1e6) throw new RangeError('budget must be a number in [1, 1000000] OVE.');
+    return value;
+  };
+  checkBudget(budget);
+  const LATENCY = ['interactive', 'balanced', 'playback'];
+  const checkLatency = hint => {
+    if (!LATENCY.includes(hint) && !(Number.isFinite(hint) && hint > 0 && hint <= 1))
+      throw new RangeError('latencyHint must be interactive, balanced, playback or seconds in (0, 1].');
+    return hint;
+  };
+  let latencyHint = checkLatency(initialLatencyHint);
   if (!Number.isFinite(resumeTimeoutMs) || resumeTimeoutMs <= 0)
     throw new RangeError('Invalid audio resume timeout.');
   if (!Number.isSafeInteger(maxVoices) || maxVoices < 1 || maxVoices > 4096)
@@ -82,12 +96,19 @@ export function createXenAudioEngine({
   let additionalOutputDelayMs = 0;
   let headroomGain = 1;
   const voices = new Set();
-  let reservedOVE = 0;
+  // OVE in use, kept incrementally by owner (G-1.6, G-0.2): instrument and Hz voices, effects racks,
+  // and the mixer (any reserveAudioCost caller that does not name an owner).
+  const OWNERS = ['voices', 'racks', 'mixer'];
+  const ove = {voices: 0, racks: 0, mixer: 0}, holders = {voices: 0, racks: 0, mixer: 0};
   const pendingHeld = new Set();
   // D-025 extension points: bus routing for instrument voices and Stop listeners (mixer tails).
   let voiceRouter = null;
   const stopListeners = new Set();
   const notifyStop = () => { for (const fn of stopListeners) { try { fn(context); } catch (error) { onError(error); } } };
+  // Group and revision cancellation (pause, seek) for engine-level shared graphs: an effects rack that
+  // only cancelled voices used retires now instead of holding its cost for a tail length (G-1.2).
+  const cancelListeners = new Set();
+  const notifyCancel = what => { for (const fn of cancelListeners) { try { fn(what); } catch (error) { onError(error); } } };
   // Voice groups ('live', 'preview', 'transport', ...) let one source cancel its own
   // sound without touching another. Every group has its own revision so a request
   // started before a cancel can never start audio after it.
@@ -104,11 +125,38 @@ export function createXenAudioEngine({
   // Oscillator voices are {oscillator, gain, gate}; instrument voices list their sources and nodes.
   const voiceSources = voice => voice.sources ?? [voice.oscillator];
   const voiceNodes = voice => voice.nodes ?? [voice.oscillator, voice.gain, voice.gate];
-  const usedBudget = () => { let sum = reservedOVE; for (const v of voices) sum += v.cost ?? 1; return sum; };
+  const usedBudget = () => ove.voices + ove.racks + ove.mixer;
+  // Sums return to exactly 0 when nothing holds them, so float residue never accumulates.
+  function charge(owner, cost) { ove[owner] += cost; holders[owner]++; }
+  function discharge(owner, cost) { if (--holders[owner] <= 0) { holders[owner] = 0; ove[owner] = 0; } else ove[owner] -= cost; }
+  // Live voices per shared tempo table (voice.tempo, G-2.3): a table in use is never evicted.
+  const tempoUse = new Map();
+  function addVoice(voice) {
+    voices.add(voice);
+    charge('voices', voice.cost ?? 1);
+    if (voice.tempo) tempoUse.set(voice.tempo, (tempoUse.get(voice.tempo) ?? 0) + 1);
+  }
+  function removeVoice(voice) {
+    if (!voices.delete(voice)) return;
+    discharge('voices', voice.cost ?? 1);
+    if (!voice.tempo) return;
+    const n = tempoUse.get(voice.tempo) - 1;
+    if (n > 0) tempoUse.set(voice.tempo, n);
+    else { tempoUse.delete(voice.tempo); evictTempoTables(); }
+  }
+  const round = x => Math.round(x * 100) / 100;
+  /** The budget error names what holds the budget: voices, effects racks and mixer, new work included. */
+  function budgetError(required, extra = {}) {
+    const share = {voices: ove.voices + (extra.voices ?? 0), racks: ove.racks + (extra.racks ?? 0), mixer: ove.mixer + (extra.mixer ?? 0)};
+    const error = new RangeError('Audio cost budget exceeded: needs ' + round(required) + ' OVE, budget is ' + budget + ' OVE (' +
+      OWNERS.map(k => k + ' ' + round(share[k])).join(', ') + ').');
+    error.budgetBreakdown = share;
+    return error;
+  }
   function destroyVoice(voice, at = 0) {
     if (voice.ended) return;
     voice.ended = true;
-    voices.delete(voice);
+    removeVoice(voice);
     voice.insert?.release();
     for (const s of voiceSources(voice)) s.onended = null;
     for (const s of voiceSources(voice)) { try { s.stop(at); } catch {} }
@@ -123,7 +171,54 @@ export function createXenAudioEngine({
     for (const g of groups.values()) g.revision++;
     for (const voice of voices) destroyVoice(voice);
   }
+  // ---- Live DSP load meter (G-0.1) ------------------------------------------------------------
+  // Every 500 ms: the audio clock against the wall clock, and AudioContext.playbackStats underruns
+  // where the browser has them. Offline contexts have no live load and are not sampled.
+  const METER_MS = 500, METER_WINDOW = 121; // 60 s of samples
+  let meter = null;
+  const wallMs = () => globalThis.performance?.now?.() ?? Date.now();
+  function playbackStats(ctx) {
+    try { const stats = (ctx?.raw ?? ctx)?.playbackStats; return stats && Number.isFinite(stats.underrunEvents) ? stats : null; }
+    catch { return null; }
+  }
+  function startMeter(ctx) {
+    stopMeter();
+    if (ctx.whenFinished || typeof globalThis.setInterval !== 'function') return;
+    const samples = [];
+    const sample = () => {
+      if (ctx !== context || ctx.state !== 'running') { samples.length = 0; return; }
+      const stats = playbackStats(ctx);
+      samples.push({wall: wallMs(), audio: ctx.currentTime, underruns: stats ? stats.underrunEvents : null});
+      if (samples.length > METER_WINDOW) samples.shift();
+    };
+    const id = globalThis.setInterval(sample, METER_MS);
+    id?.unref?.();
+    meter = {id, samples, sample};
+  }
+  function stopMeter() {
+    if (meter) globalThis.clearInterval(meter.id);
+    meter = null;
+  }
+  /**
+   * {supported, underrunsPerMinute, clockRatio, seconds}: underruns over the last minute (null where
+   * the browser has no playbackStats), and audio seconds per wall second over the last 2 s (1 when
+   * the render thread keeps up). Values are null until two samples exist.
+   */
+  function loadStatus() {
+    const supported = !!context && !context.whenFinished && playbackStats(context) !== null;
+    const s = meter?.samples ?? [];
+    if (s.length < 2) return {supported, underrunsPerMinute: null, clockRatio: null, seconds: 0};
+    const first = s[0], last = s[s.length - 1], recent = s[Math.max(0, s.length - 5)];
+    const span = (last.wall - first.wall) / 1000, recentSpan = (last.wall - recent.wall) / 1000;
+    return {supported,
+      underrunsPerMinute: supported && first.underruns !== null && last.underruns !== null && span > 0
+        ? Math.max(0, last.underruns - first.underruns) * 60 / span : null,
+      clockRatio: recentSpan > 0 ? (last.audio - recent.audio) / recentSpan : null,
+      seconds: span};
+  }
+
   function detachContext() {
+    stopMeter();
     if (stateListener) context?.removeEventListener?.('statechange', stateListener);
     stateListener = null;
     for (const n of [output, limiter, protector, master]) { try { n?.disconnect?.(); } catch {} }
@@ -153,7 +248,7 @@ export function createXenAudioEngine({
         detachContext();
         resumePromise = null;
       }
-      context = createContext();
+      context = createContext({latencyHint});
       clockRevision++;
       const input = context.createGain();
       protector = context.createWaveShaper();
@@ -178,6 +273,7 @@ export function createXenAudioEngine({
         }
       };
       watched.addEventListener?.('statechange', stateListener);
+      startMeter(watched);
     }
     const target = context;
     if (target.state !== 'running') {
@@ -274,10 +370,10 @@ export function createXenAudioEngine({
       group,
       revision: voiceRevision
     };
-    voices.add(voice);
+    addVoice(voice);
     oscillator.onended = () => {
       voice.ended = true;
-      voices.delete(voice);
+      removeVoice(voice);
       oscillator.disconnect();
       gain.disconnect();
       gate.disconnect();
@@ -340,6 +436,7 @@ export function createXenAudioEngine({
     for (const pending of pendingHeld) if (pending.group === groupId) pending.cancel();
     if (!context) return;
     for (const voice of voices) if (voice.group === groupId) silence(voice);
+    notifyCancel({groupId});
   }
 
   function cancelRevision(groupId, voiceRevision) {
@@ -348,6 +445,7 @@ export function createXenAudioEngine({
     if (!context) return;
     for (const voice of voices)
       if (voice.group === groupId && voice.revision === voiceRevision) silence(voice);
+    notifyCancel({groupId, revision: voiceRevision});
   }
 
   // Resolves once the context is running. Call from a user gesture before scheduling.
@@ -502,22 +600,46 @@ export function createXenAudioEngine({
       ...Array.from(instrumentEvents, normalizeInstrumentEvent)];
     const now = context.currentTime;
     const live = events.filter(event => event.release > now);
-    if (live.length + voices.size > maxVoices)
+    // Over the voice limit (maxVoices) or the OVE budget, 'stop' rejects the window; the opt-in
+    // policies admit what fits and report the rest (G-3.1; the voice limit too since Stage 1, 1.3).
+    const overCapacity = live.length + voices.size > maxVoices;
+    if (overCapacity && overloadPolicy === 'stop')
       throw new RangeError('Audio voice capacity exceeded (' + maxVoices + ').');
-    if (instrumentEvents.length || reservedOVE || direct) {
-      let required = live.reduce((sum, event) => sum + (event.cost ?? 1), usedBudget());
-      // Shared per-instance inserts not built yet (effect racks) are charged once per instance.
-      const pending = new Map();
-      for (const event of live) {
-        const engine = event.definition && event.definition.engine !== 'basic-oscillator' ? findEngine(event.definition.engine) : null;
-        if (engine?.insertCost && !pending.has(event.instanceId)) pending.set(event.instanceId, engine.insertCost(resourcesFor(context), event.values, event.instanceId));
+    let admitted = live, needs = null, required = null;
+    const skipped = new Set();
+    if (instrumentEvents.length || ove.racks || ove.mixer || direct) {
+      // Shared inserts not built yet (effect racks) are charged once each. An engine's insertCost
+      // returns a number (one insert per instance) or {cost, key} (or a list of them), the identity
+      // insert() will use, so a voice routed to a second destination is charged its own rack (G-1.3).
+      needs = live.map(event => {
+        const name = event.definition && event.definition.engine !== 'basic-oscillator' ? event.definition.engine : null;
+        const engine = name ? findEngine(name) : null;
+        let inserts = [];
+        if (engine?.insertCost) {
+          const c = engine.insertCost(resourcesFor(context), event.values, event.instanceId, routeOf(event.busId, direct));
+          const items = c !== null && typeof c === 'object' ? (Array.isArray(c) ? c : [c]) : [{key: event.instanceId, cost: c}];
+          inserts = items.map(item => ({key: name + '\0' + item.key, cost: item.cost}));
+        }
+        return {event, voice: event.cost ?? 1, inserts};
+      });
+      const charged = new Set();
+      let newVoices = 0, newRacks = 0;
+      for (const {voice, inserts} of needs) {
+        newVoices += voice;
+        for (const {key, cost} of inserts) if (!charged.has(key)) { charged.add(key); newRacks += cost; }
       }
-      for (const cost of pending.values()) required += cost;
-      if (required > budget) throw new RangeError('Audio cost budget exceeded: needs ' + required + ' OVE, budget is ' + budget + ' OVE.');
+      required = usedBudget() + newVoices + newRacks;
+      if (required > budget && overloadPolicy === 'stop') throw budgetError(required, {voices: newVoices, racks: newRacks});
+    }
+    if (overCapacity || (required !== null && required > budget)) {
+      // Windows of oscillator voices alone, with no racks or mixer, are not charged OVE (as before).
+      admitted = admitWithinLimits(needs ?? live.map(event => ({event, voice: 0, inserts: []})), now, required);
+      for (const event of live) if (!admitted.includes(event)) skipped.add(event);
     }
     const tokens = [], created = [];
     try {
       for (const event of live) {
+        if (skipped.has(event)) { tokens.push({voiceId: event.voiceId, skipped: true, silent: true, cancel() {}}); continue; }
         const at = Math.max(event.onset, now);
         const {hz, points} = remainingCurve(event.curve, at - event.onset);
         // Optional session fader before any shared inserts and bus processing.
@@ -530,6 +652,7 @@ export function createXenAudioEngine({
             groupId, group.revision, points, true, input ? input(direct ?? output) : direct);
         if (voice === SILENT) { tokens.push({voiceId: event.voiceId, silent: true, cancel() {}}); continue; }
         if (voice) {
+          voice.voiceId = event.voiceId;
           created.push(voice);
           tokens.push({voiceId: event.voiceId, cancel: () => silence(voice)});
         }
@@ -539,6 +662,67 @@ export function createXenAudioEngine({
       throw error;
     }
     return tokens;
+  }
+
+  // ---- Overload policies (audit G-3.1) -------------------------------------------------------
+  // 'stop' (default, D-013): a window over budget or over the voice limit is rejected whole.
+  // 'admit-and-report': its voices are admitted one by one in onset order while they fit both; the rest
+  // are skipped. 'steal-releases': before skipping a voice, the oldest voices already in their release
+  // are ended (60 ms fade) to make room. Nothing is removed silently: every skipped or stolen voice is
+  // reported (onOverload, getOverloadReport) with its id, time, which limit it met and the OVE involved.
+  const POLICIES = ['stop', 'admit-and-report', 'steal-releases'];
+  const REPORT_LIMIT = 10000;
+  let overloadPolicy = 'stop';
+  const overload = {skipped: 0, stolen: 0, entries: []};
+  setOverloadPolicy(initialPolicy);
+  function setOverloadPolicy(policy) {
+    if (!POLICIES.includes(policy)) throw new RangeError('Overload policy must be one of ' + POLICIES.join(', ') + '.');
+    overloadPolicy = policy;
+  }
+  function reportOverload(entry) {
+    overload[entry.kind]++;
+    if (overload.entries.length < REPORT_LIMIT) overload.entries.push(entry);
+    try { onOverload(entry); } catch (error) { onError(error); }
+  }
+  // Voices already past their musical release, oldest release first (instrument and Hz voices).
+  function releasingVoices(now) {
+    const list = [];
+    for (const voice of voices) {
+      const r = voice.musicalReleaseAt ?? voice.releaseAt;
+      if (!voice.ended && r !== null && r !== undefined && r <= now && voice.startedAt <= now) list.push([r, voice]);
+    }
+    return list.sort((a, b) => a[0] - b[0]).map(x => x[1]);
+  }
+  // `required` is the window's OVE (null when the window is not charged: oscillator voices alone).
+  function admitWithinLimits(needs, now, required) {
+    const admitted = [], charged = new Set();
+    let window = 0, count = 0;
+    const steal = overloadPolicy === 'steal-releases' ? releasingVoices(now) : [];
+    const overBudget = cost => required !== null && usedBudget() + window + cost > budget;
+    const overVoices = () => voices.size + count + 1 > maxVoices;
+    for (const {event, voice, inserts} of [...needs].sort((a, b) => a.event.onset - b.event.onset)) {
+      let cost = voice;
+      for (const {key, cost: c} of inserts) if (!charged.has(key)) cost += c;
+      while ((overBudget(cost) || overVoices()) && steal.length) {
+        const victim = steal.shift(), freed = victim.cost ?? 1;
+        // Its cost is released now; the 60 ms fade finishes inside the next scheduling window.
+        removeVoice(victim);
+        fadeVoice(victim, now);
+        reportOverload({kind: 'stolen', voiceId: victim.voiceId ?? null, at: now, onset: victim.startedAt, freedOVE: freed,
+          forVoiceId: event.voiceId, policy: overloadPolicy});
+      }
+      if (overBudget(cost) || overVoices()) {
+        reportOverload({kind: 'skipped', voiceId: event.voiceId, at: now, onset: event.onset, limit: overBudget(cost) ? 'budget' : 'voices',
+          neededOVE: required === null ? null : round(usedBudget() + window + cost), budget, windowRequiredOVE: required === null ? null : round(required),
+          maxVoices, policy: overloadPolicy});
+        continue;
+      }
+      window += cost;
+      count++;
+      for (const {key} of inserts) charged.add(key);
+      admitted.push(event);
+    }
+    return admitted;
   }
 
   // ---- B.05.2 XenSound instrument voices -------------------------------------------------
@@ -554,11 +738,15 @@ export function createXenAudioEngine({
         reportError(error) { try { onError(error); } catch {} },
         /** Run fn on Stop and on context invalidation (engine-level shared graphs such as effect racks). */
         onStop(fn) { stopListeners.add(fn); return () => stopListeners.delete(fn); },
+        /** Run fn({groupId, revision?}) after cancelGroup / cancelRevision has silenced those voices. */
+        onCancel(fn) { cancelListeners.add(fn); return () => cancelListeners.delete(fn); },
         /** Per-context cache for engine resources (worklet modules, decoded buffers, tables). */
         cache(key, make) {
           if (!cached.has(key)) cached.set(key, make());
           return cached.get(key);
-        }
+        },
+        /** Drop a cached resource, so the next cache() call makes it again. */
+        forget(key) { cached.delete(key); }
       };
       contextResources.set(ctx, r);
     }
@@ -591,6 +779,7 @@ export function createXenAudioEngine({
     return value;
   }
   const SILENT = Object.freeze({silent: true});
+  const tempoOf = timing => timing?.beats?.tempoTable ? timing.beats : null;
 
   /** Build one instrument voice through the shared shell. `release` null = held voice. */
   function createInstrumentVoice({hz, points, at, release, definition, values, dynamic, seed, expression, expressionElapsed = 0, busId, direct,
@@ -599,7 +788,8 @@ export function createXenAudioEngine({
     let destination = routeOf(busId, direct);
     if (definition.engine === 'basic-oscillator' && !expression) {
       // The OVE budget applies to every instrument voice, held ones included (one basic oscillator voice = 1 OVE).
-      if (usedBudget() + costPerVoice(definition, values) > budget) throw new RangeError('Audio cost budget exceeded (' + budget + ' OVE).');
+      const required = usedBudget() + costPerVoice(definition, values);
+      if (required > budget) throw budgetError(required, {voices: costPerVoice(definition, values)});
       // The original code path, so the result is sample-identical to scheduleFrequencyVoices/startVoiceHz.
       return createVoiceHz(hz, values['osc.wave'], at, dynamic * values['output.level'], LIVE_ATTACK,
         release === null ? undefined : release - at, group, voiceRevision, points, true, inputForVoice ? inputForVoice(destination) : destination);
@@ -609,11 +799,11 @@ export function createXenAudioEngine({
       throw new RangeError('Unsupported synthesis engine ' + definition.engine + ' (' + definition.definitionId + '): import synthesis.mjs.');
     const cost = costPerVoice(definition, values);
     if (voices.size >= maxVoices) throw new RangeError('Audio voice capacity exceeded (' + maxVoices + ').');
-    if (usedBudget() + cost > budget) throw new RangeError('Audio cost budget exceeded (' + budget + ' OVE).');
+    if (usedBudget() + cost > budget) throw budgetError(usedBudget() + cost, {voices: cost});
     // An engine with an `insert` hook (per-instance effects, XenSound Studio) places a shared node
     // between the voice gate and its route; release() counts the voice out when it has ended.
     const insert = registered?.insert ? registered.insert({context, resources: resourcesFor(context), values, instanceId, destination, timing,
-      reserve: reserveAudioCost}) : null;
+      at, group, revision: voiceRevision, reserve: reserveAudioCost}) : null;
     if (insert) destination = insert.node;
     if (inputForVoice) {
       try { destination = inputForVoice(destination); }
@@ -652,13 +842,13 @@ export function createXenAudioEngine({
     if (built.stopAt != null) for (const s of extra.sources) s.stop(built.stopAt);
     const voice = {sources, nodes: [...built.nodes, ...extra.nodes, ...(modGain ? [modGain] : []), gate], gate, startedAt: at,
       releaseAt: null, ended: false, group, revision: voiceRevision, cost, handle: built, musicalReleaseAt: release,
-      extraSources: extra.sources, insert};
-    voices.add(voice);
+      extraSources: extra.sources, insert, tempo: tempoOf(timing)};
+    addVoice(voice);
     let remaining = lifetime.length;
     for (const source of lifetime) source.onended = () => {
       if (--remaining > 0 || voice.ended) return;
       voice.ended = true;
-      voices.delete(voice);
+      removeVoice(voice);
       for (const s of extra.sources) { try { s.stop(); } catch {} }
       for (const n of voice.nodes) { try { n.disconnect(); } catch {} }
       insert?.release();
@@ -696,10 +886,21 @@ export function createXenAudioEngine({
    * Optional voice timing (XenSound Studio, D-037), passed to engines that restore their state on a
    * seek: {age: seconds since the musical onset at onsetAudioSeconds, projectSeconds: project time of
    * the musical onset, bpm?: fallback tempo, beats?: {t: project seconds, b: project beats} piecewise
-   * linear knots (≤ 1024, t strictly increasing, b nondecreasing)}. Engines that ignore it are unchanged.
+   * linear knots (≤ 1024, t strictly increasing, b nondecreasing), or a shared table from
+   * prepareTempoTable, with until?: the project time the voice's clock must cover (its release plus
+   * tail; default projectSeconds + 60)}. Engines that ignore it are unchanged.
    */
   function checkTiming(timing) {
     if (timing === undefined || timing === null) return null;
+    if (timing.beats && tempoTables.has(timing.beats)) {
+      // A shared tempo table (G-2.3): validated once by prepareTempoTable, referenced, not copied.
+      const fin = x => typeof x === 'number' && Number.isFinite(x);
+      if (!fin(timing.age) || timing.age < 0 || !fin(timing.projectSeconds) || (timing.until !== undefined && !fin(timing.until)) ||
+          (timing.bpm !== undefined && !(fin(timing.bpm) && timing.bpm > 0 && timing.bpm <= 2000)))
+        throw new RangeError('Invalid voice timing.');
+      return Object.freeze({age: timing.age, projectSeconds: timing.projectSeconds, beats: timing.beats,
+        ...(timing.until !== undefined ? {until: timing.until} : {}), ...(timing.bpm !== undefined ? {bpm: timing.bpm} : {})});
+    }
     const fin = x => typeof x === 'number' && Number.isFinite(x);
     if (typeof timing !== 'object' || !fin(timing.age) || timing.age < 0 || !fin(timing.projectSeconds))
       throw new RangeError('Invalid voice timing.');
@@ -724,16 +925,23 @@ export function createXenAudioEngine({
     return scheduleVoiceWindow([], list, {groupId, revision: wanted});
   }
 
-  function reserveAudioCost(cost) {
+  /** Reserve cost outside voices. `owner` is 'mixer' (default) or 'racks' (effects racks). */
+  function reserveAudioCost(cost, owner = 'mixer') {
     if (!Number.isFinite(cost) || cost < 0) throw new RangeError('Invalid audio cost.');
+    if (owner !== 'mixer' && owner !== 'racks') throw new RangeError('Audio cost owner must be mixer or racks.');
     const required = usedBudget() + cost;
-    if (required > budget) throw new RangeError('Mixer needs ' + required + ' OVE, budget is ' + budget + ' OVE.');
-    reservedOVE += cost;
+    if (required > budget) {
+      const error = budgetError(required, {[owner]: cost});
+      error.message = (owner === 'mixer' ? 'Mixer' : 'Effects rack') + ' needs ' + round(required) + ' OVE, budget is ' + budget + ' OVE' +
+        error.message.slice(error.message.indexOf(' ('));
+      throw error;
+    }
+    charge(owner, cost);
     let released = false;
     return () => {
       if (released) return;
       released = true;
-      reservedOVE -= cost;
+      discharge(owner, cost);
     };
   }
 
@@ -819,6 +1027,109 @@ export function createXenAudioEngine({
     return {instruments: valid.length};
   }
 
+  // Shared tempo tables (G-2.3): one validated, frozen beat clock per run instead of a copy per voice.
+  // A table's id is its content, so preparing the same tempo map again (every Play and seek) reuses it.
+  // Tables are deleted from the audio thread once no voice uses them and TEMPO_KEEP newer ones have
+  // been prepared; a handle stays valid after that, and its voices carry their own knots instead.
+  const tempoTables = new WeakSet();
+  const tempoById = new Map();   // id -> handle, least recently prepared first
+  const TEMPO_KEEP = 4;
+  let tempoSequence = 0;
+  function tempoId(t, b) {
+    const knots = new Float64Array(t.length * 2);
+    knots.set(t); knots.set(b, t.length);
+    const words = new Uint32Array(knots.buffer);
+    let h1 = 0x811c9dc5, h2 = 0x9747b28c;
+    for (let i = 0; i < words.length; i++) {
+      h1 = Math.imul(h1 ^ words[i], 0x01000193);
+      h2 = Math.imul(h2 ^ words[i], 0x5bd1e995); h2 ^= h2 >>> 15;
+    }
+    return 'tempo-' + (h1 >>> 0).toString(36) + '-' + (h2 >>> 0).toString(36) + '-' + t.length;
+  }
+  const sameKnots = (handle, t, b) => handle.t.length === t.length && handle.t.every((x, i) => x === t[i]) && handle.b.every((x, i) => x === b[i]);
+  /**
+   * Validate a project beat clock {t: project seconds (strictly increasing), b: beats (nondecreasing)},
+   * at most 65 536 knots, and post it to every engine that keeps one per context. Resolves a frozen
+   * handle {tempoTable, t, b} to pass as voice timing `beats` (with `until`). The same knots give the
+   * same handle while it is among the recently prepared or in use.
+   */
+  async function prepareTempoTable({t, b} = {}) {
+    if (disposed) throw Error('Audio engine is disposed.');
+    const fin = x => typeof x === 'number' && Number.isFinite(x);
+    if (!Array.isArray(t) && !ArrayBuffer.isView(t) || !Array.isArray(b) && !ArrayBuffer.isView(b) || t.length !== b.length ||
+        t.length < 1 || t.length > 65536 || Array.prototype.some.call(t, (x, i) => !fin(x) || (i && !(x > t[i - 1]))) ||
+        Array.prototype.some.call(b, (x, i) => !fin(x) || (i && x < b[i - 1])))
+      throw new RangeError('Invalid tempo table.');
+    let id = tempoId(t, b), handle = tempoById.get(id) ?? null;
+    if (handle && !sameKnots(handle, t, b)) { id += '.' + (++tempoSequence); handle = null; }   // hash collision: keep both
+    if (handle) tempoById.delete(id);
+    else {
+      handle = Object.freeze({tempoTable: id, t: Object.freeze(Array.from(t)), b: Object.freeze(Array.from(b))});
+      tempoTables.add(handle);
+    }
+    tempoById.set(id, handle);   // most recently prepared last
+    if (context && context.state !== 'closed') {
+      const r = resourcesFor(context);
+      for (const engine of registeredEngines()) if (engine.prepareTempo) await engine.prepareTempo({context, resources: r, table: handle});
+    }
+    evictTempoTables();
+    return handle;
+  }
+  /** Delete tables no voice uses, oldest first, until at most TEMPO_KEEP remain (in-use tables stay). */
+  function evictTempoTables() {
+    let excess = tempoById.size - TEMPO_KEEP;
+    if (excess <= 0) return;
+    const r = context && context.state !== 'closed' ? resourcesFor(context) : null;
+    for (const [id, handle] of tempoById) {
+      if (excess <= 0) break;
+      if (tempoUse.has(handle)) continue;
+      tempoById.delete(id);
+      excess--;
+      if (r) for (const engine of registeredEngines()) { try { engine.releaseTempo?.({context, resources: r, table: handle}); } catch (error) { onError(error); } }
+    }
+  }
+
+  /**
+   * Offline renders (Stage 1, 1.1): resolves once the audio processors the engines created in this
+   * context are constructed, so a render suspended to schedule the next window can resume without
+   * starting a voice late. true when all reported in time; false after timeoutMs (the render may go on:
+   * a voice that starts late is still reported through onError). Live contexts resolve true at once.
+   */
+  async function processorsReady({timeoutMs = 2000} = {}) {
+    if (disposed || !context) return true;
+    const r = resourcesFor(context);
+    let ok = true;
+    for (const engine of registeredEngines()) if (engine.settle && (await engine.settle({context, resources: r, timeoutMs})) === false) ok = false;
+    return ok;
+  }
+
+  /** Change the OVE budget (profiles, G-3.3). Voices already admitted keep playing. */
+  function setBudget(value) {
+    if (disposed) throw Error('Audio engine is disposed.');
+    budget = checkBudget(value);
+  }
+  /**
+   * Change the context's latency hint (profiles, G-3.3). A browser fixes it when the context is
+   * created, so a running context is closed and the next prepare() opens one with the new hint.
+   * Refused while voices sound. Returns true when the context will be replaced.
+   */
+  function setLatencyHint(hint) {
+    if (disposed) throw Error('Audio engine is disposed.');
+    checkLatency(hint);
+    if (hint === latencyHint) return false;
+    if (voices.size) throw new Error('Stop playback before changing the latency hint.');
+    latencyHint = hint;
+    if (!context || context.state === 'closed') return false;
+    notifyStop();
+    const old = context;
+    detachContext();
+    context = undefined;
+    clockRevision++;
+    resumePromise = null;
+    try { old.close?.(); } catch {}
+    return true;
+  }
+
   function getInstrumentInfo(instance) {
     const {definition, values} = resolveVoiceParameters(instrumentOf(instance));
     return {definition: {id: definition.definitionId, version: definition.version}, engine: definition.engine,
@@ -851,13 +1162,25 @@ export function createXenAudioEngine({
     stopAll: stop,
     dispose,
     getStatus: () => ({state: disposed ? 'disposed' : context?.state ?? 'none',
-      clockRevision, activeVoices: voices.size, maxVoices, budget, budgetUsed: usedBudget(), outputStage,
+      clockRevision, activeVoices: voices.size, maxVoices, budget, budgetUsed: usedBudget(),
+      budgetBreakdown: {voices: ove.voices, racks: ove.racks, mixer: ove.mixer}, load: loadStatus(), outputStage, latencyHint,
+      overload: {policy: overloadPolicy, skipped: overload.skipped, stolen: overload.stolen},
       outputStageLatencyMs: limiterLatency * 1000}),
     scheduleInstrumentVoices,
     scheduleVoiceWindow,
+    setOverloadPolicy,
+    setBudget,
+    setLatencyHint,
+    getLatencyHint: () => latencyHint,
+    getOverloadPolicy: () => overloadPolicy,
+    /** Every voice an overload policy skipped or stole since the last clear (up to 10 000 entries). */
+    getOverloadReport: () => overload.entries.map(entry => ({...entry})),
+    clearOverloadReport() { overload.skipped = 0; overload.stolen = 0; overload.entries.length = 0; },
     reserveAudioCost,
     startInstrumentVoice,
     prepareInstruments,
+    prepareTempoTable,
+    processorsReady,
     getInstrumentInfo,
     /**
      * D-025 extension points for the xensound layer (mixer, effects). `router(busId)` returns the

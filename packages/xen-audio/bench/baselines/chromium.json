@@ -1,0 +1,495 @@
+{
+ "browser": "chromium",
+ "env": {
+  "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/153.0.8010.12 Safari/537.36",
+  "cores": 4,
+  "date": "2026-12-14T03:33:06.565Z",
+  "trials": 3,
+  "wallSeconds": 74,
+  "runs": 3,
+  "dates": [
+   "2026-12-14T03:33:06.565Z",
+   "2026-12-14T03:34:20.966Z",
+   "2026-12-14T03:35:34.203Z"
+  ]
+ },
+ "msPerOVESecond": 0.5738281249999773,
+ "presets": {
+  "xss.init": {
+   "measuredOVE": 10.52,
+   "modelOVE": 6.4
+  },
+  "xss.pure-interval": {
+   "measuredOVE": 12.526,
+   "modelOVE": 16.77
+  },
+  "xss.satin-sub": {
+   "measuredOVE": 14.177,
+   "modelOVE": 13.72
+  },
+  "xss.copper-pluck": {
+   "measuredOVE": 12.331,
+   "modelOVE": 10.72
+  },
+  "xss.paper-tines": {
+   "measuredOVE": 16.543,
+   "modelOVE": 16.92
+  },
+  "xss.chorus-reed": {
+   "measuredOVE": 15.917,
+   "modelOVE": 11.12
+  },
+  "xss.vowel-glass": {
+   "measuredOVE": 14.784,
+   "modelOVE": 12.2
+  },
+  "xss.velvet-choir": {
+   "measuredOVE": 18.366,
+   "modelOVE": 13.6
+  },
+  "xss.chrome-bell": {
+   "measuredOVE": 19.442,
+   "modelOVE": 19.32
+  },
+  "xss.pulse-ribbon": {
+   "measuredOVE": 13.786,
+   "modelOVE": 7.88
+  },
+  "xss.22edo-lantern": {
+   "measuredOVE": 14.507,
+   "modelOVE": 14.67
+  },
+  "xss.ratio-loom": {
+   "measuredOVE": 15.08,
+   "modelOVE": 14.2
+  },
+  "xss.tritave-glass": {
+   "measuredOVE": 11.39,
+   "modelOVE": 12.47
+  },
+  "xss.bass-rubber": {
+   "measuredOVE": 14.298,
+   "modelOVE": 13.72
+  },
+  "xss.bass-square-sub": {
+   "measuredOVE": 13.702,
+   "modelOVE": 13.72
+  },
+  "xss.bass-growl": {
+   "measuredOVE": 22.491,
+   "modelOVE": 22.3
+  },
+  "xss.bass-fm-thump": {
+   "measuredOVE": 20.716,
+   "modelOVE": 22.32
+  },
+  "xss.bass-sync": {
+   "measuredOVE": 11.919,
+   "modelOVE": 10.8
+  },
+  "xss.bass-wood": {
+   "measuredOVE": 16.061,
+   "modelOVE": 16.22
+  },
+  "xss.bass-reese": {
+   "measuredOVE": 17.239,
+   "modelOVE": 14.12
+  },
+  "xss.bass-acid": {
+   "measuredOVE": 11.828,
+   "modelOVE": 10.8
+  },
+  "xss.bass-pulse-sub": {
+   "measuredOVE": 13.974,
+   "modelOVE": 13.72
+  },
+  "xss.bass-fold": {
+   "measuredOVE": 11.621,
+   "modelOVE": 10.8
+  },
+  "xss.keys-tine": {
+   "measuredOVE": 15.739,
+   "modelOVE": 16.92
+  },
+  "xss.keys-organ": {
+   "measuredOVE": 11.24,
+   "modelOVE": 9.72
+  },
+  "xss.keys-marimba": {
+   "measuredOVE": 11.94,
+   "modelOVE": 12.47
+  },
+  "xss.keys-vibes": {
+   "measuredOVE": 9.859,
+   "modelOVE": 8.45
+  },
+  "xss.keys-clav": {
+   "measuredOVE": 12.038,
+   "modelOVE": 10.72
+  },
+  "xss.keys-felt": {
+   "measuredOVE": 12.406,
+   "modelOVE": 10.72
+  },
+  "xss.keys-glass-ep": {
+   "measuredOVE": 25.424,
+   "modelOVE": 21.72
+  },
+  "xss.keys-kalimba": {
+   "measuredOVE": 10.587,
+   "modelOVE": 11.37
+  },
+  "xss.keys-wurl": {
+   "measuredOVE": 22.688,
+   "modelOVE": 22.3
+  },
+  "xss.keys-celesta": {
+   "measuredOVE": 11.916,
+   "modelOVE": 11.92
+  },
+  "xss.lead-saw": {
+   "measuredOVE": 12.003,
+   "modelOVE": 7.8
+  },
+  "xss.lead-square": {
+   "measuredOVE": 11.734,
+   "modelOVE": 7.8
+  },
+  "xss.lead-sync": {
+   "measuredOVE": 13.13,
+   "modelOVE": 7.88
+  },
+  "xss.lead-whistle": {
+   "measuredOVE": 12.906,
+   "modelOVE": 9.8
+  },
+  "xss.lead-fm": {
+   "measuredOVE": 19.126,
+   "modelOVE": 16.4
+  },
+  "xss.lead-vocal": {
+   "measuredOVE": 21.341,
+   "modelOVE": 18.38
+  },
+  "xss.lead-unison": {
+   "measuredOVE": 20.235,
+   "modelOVE": 15.92
+  },
+  "xss.lead-glide": {
+   "measuredOVE": 12.448,
+   "modelOVE": 10.72
+  },
+  "xss.lead-fold": {
+   "measuredOVE": 11.643,
+   "modelOVE": 10.8
+  },
+  "xss.lead-chip": {
+   "measuredOVE": 12.987,
+   "modelOVE": 6.8
+  },
+  "xss.pad-warm": {
+   "measuredOVE": 14.783,
+   "modelOVE": 11.2
+  },
+  "xss.pad-glass": {
+   "measuredOVE": 13.909,
+   "modelOVE": 9.2
+  },
+  "xss.pad-choir": {
+   "measuredOVE": 17.808,
+   "modelOVE": 16.52
+  },
+  "xss.pad-evolve": {
+   "measuredOVE": 12.309,
+   "modelOVE": 10.8
+  },
+  "xss.pad-strings": {
+   "measuredOVE": 17.14,
+   "modelOVE": 13.52
+  },
+  "xss.pad-drone": {
+   "measuredOVE": 14.144,
+   "modelOVE": 10.65
+  },
+  "xss.pad-noise": {
+   "measuredOVE": 9.084,
+   "modelOVE": 8.4
+  },
+  "xss.pad-walk": {
+   "measuredOVE": 11.687,
+   "modelOVE": 6.8
+  },
+  "xss.pad-ring": {
+   "measuredOVE": 11.302,
+   "modelOVE": 6.8
+  },
+  "xss.pad-organ": {
+   "measuredOVE": 13.384,
+   "modelOVE": 12.72
+  },
+  "xss.pad-pm": {
+   "measuredOVE": 18.605,
+   "modelOVE": 19.48
+  },
+  "xss.pad-vowel": {
+   "measuredOVE": 14.287,
+   "modelOVE": 10.2
+  },
+  "xss.pluck-harp": {
+   "measuredOVE": 12.425,
+   "modelOVE": 10.72
+  },
+  "xss.pluck-nylon": {
+   "measuredOVE": 16.686,
+   "modelOVE": 17.32
+  },
+  "xss.pluck-tubular": {
+   "measuredOVE": 11.007,
+   "modelOVE": 11.92
+  },
+  "xss.pluck-dx-bell": {
+   "measuredOVE": 17.263,
+   "modelOVE": 16.92
+  },
+  "xss.pluck-short": {
+   "measuredOVE": 11.886,
+   "modelOVE": 10.72
+  },
+  "xss.pluck-koto": {
+   "measuredOVE": 12.051,
+   "modelOVE": 10.8
+  },
+  "xss.pluck-gamelan": {
+   "measuredOVE": 13.968,
+   "modelOVE": 10.12
+  },
+  "xss.pluck-music-box": {
+   "measuredOVE": 9.749,
+   "modelOVE": 10.82
+  },
+  "xss.pluck-steel": {
+   "measuredOVE": 10.388,
+   "modelOVE": 11.37
+  },
+  "xss.pluck-pizz": {
+   "measuredOVE": 11.604,
+   "modelOVE": 10.72
+  },
+  "xss.brass-section": {
+   "measuredOVE": 18.308,
+   "modelOVE": 13.6
+  },
+  "xss.brass-horn": {
+   "measuredOVE": 14.209,
+   "modelOVE": 10.72
+  },
+  "xss.brass-trumpet": {
+   "measuredOVE": 21.424,
+   "modelOVE": 18.3
+  },
+  "xss.strings-cello": {
+   "measuredOVE": 12.634,
+   "modelOVE": 10.8
+  },
+  "xss.strings-ensemble": {
+   "measuredOVE": 19.784,
+   "modelOVE": 15.92
+  },
+  "xss.reed-clarinet": {
+   "measuredOVE": 12.438,
+   "modelOVE": 10.8
+  },
+  "xss.reed-oboe": {
+   "measuredOVE": 13.179,
+   "modelOVE": 7.8
+  },
+  "xss.reed-accordion": {
+   "measuredOVE": 15.436,
+   "modelOVE": 13.12
+  },
+  "xss.fx-kick": {
+   "measuredOVE": 12.972,
+   "modelOVE": 12.8
+  },
+  "xss.fx-snare": {
+   "measuredOVE": 13.395,
+   "modelOVE": 10.72
+  },
+  "xss.fx-hat": {
+   "measuredOVE": 12.331,
+   "modelOVE": 10.72
+  },
+  "xss.fx-tom": {
+   "measuredOVE": 18.242,
+   "modelOVE": 19.4
+  },
+  "xss.fx-riser": {
+   "measuredOVE": 12.961,
+   "modelOVE": 10.88
+  },
+  "xss.fx-sh-blips": {
+   "measuredOVE": 11.626,
+   "modelOVE": 9.8
+  },
+  "xss.fx-gate": {
+   "measuredOVE": 14.726,
+   "modelOVE": 11.2
+  },
+  "xss.fx-zap": {
+   "measuredOVE": 18.638,
+   "modelOVE": 19.4
+  },
+  "xss.xen-22-porcupine": {
+   "measuredOVE": 13.493,
+   "modelOVE": 14.12
+  },
+  "xss.xen-22-orwell": {
+   "measuredOVE": 14.621,
+   "modelOVE": 11.12
+  },
+  "xss.xen-22-superpyth": {
+   "measuredOVE": 12.493,
+   "modelOVE": 7.8
+  },
+  "xss.xen-22-pajara": {
+   "measuredOVE": 18.581,
+   "modelOVE": 19.32
+  },
+  "xss.xen-ji-otonal": {
+   "measuredOVE": 13.753,
+   "modelOVE": 14.12
+  },
+  "xss.xen-ji-utonal": {
+   "measuredOVE": 11.015,
+   "modelOVE": 11.92
+  },
+  "xss.xen-ji-septimal": {
+   "measuredOVE": 12.309,
+   "modelOVE": 10.72
+  },
+  "xss.xen-ji-overtone": {
+   "measuredOVE": 11.875,
+   "modelOVE": 7.8
+  },
+  "xss.xen-13edt-bp": {
+   "measuredOVE": 13.938,
+   "modelOVE": 14.57
+  },
+  "xss.xen-13edt-mapped": {
+   "measuredOVE": 14.824,
+   "modelOVE": 14.67
+  },
+  "xss.xen-13edt-pad": {
+   "measuredOVE": 18.507,
+   "modelOVE": 14.12
+  },
+  "xss.xen-13edt-pluck": {
+   "measuredOVE": 13.406,
+   "modelOVE": 12.22
+  },
+  "xs.soft-sine": {
+   "measuredOVE": 10.597,
+   "modelOVE": 9.72
+  },
+  "xs.triangle": {
+   "measuredOVE": 10.739,
+   "modelOVE": 9.72
+  },
+  "xs.reed": {
+   "measuredOVE": 15.316,
+   "modelOVE": 13.12
+  },
+  "xs.organ": {
+   "measuredOVE": 12.504,
+   "modelOVE": 12.72
+  },
+  "xs.pluck": {
+   "measuredOVE": 15.223,
+   "modelOVE": 13.12
+  },
+  "xs.bass": {
+   "measuredOVE": 13.913,
+   "modelOVE": 13.72
+  },
+  "xs.brass": {
+   "measuredOVE": 14.838,
+   "modelOVE": 10.12
+  },
+  "xs.strings": {
+   "measuredOVE": 15.201,
+   "modelOVE": 12.52
+  },
+  "xs.soft-pad": {
+   "measuredOVE": 17.514,
+   "modelOVE": 16.12
+  },
+  "xs.lead": {
+   "measuredOVE": 16.986,
+   "modelOVE": 12.52
+  },
+  "xs.additive-harmonic": {
+   "measuredOVE": 15.837,
+   "modelOVE": 16.32
+  },
+  "xs.additive-sethares": {
+   "measuredOVE": 12.976,
+   "modelOVE": 13.57
+  },
+  "xs.additive-odd": {
+   "measuredOVE": 13.872,
+   "modelOVE": 14.12
+  },
+  "xs.additive-stretched": {
+   "measuredOVE": 14.747,
+   "modelOVE": 15.22
+  },
+  "xs.additive-10edo": {
+   "measuredOVE": 14.274,
+   "modelOVE": 14.67
+  },
+  "xs.additive-bar": {
+   "measuredOVE": 11.68,
+   "modelOVE": 12.47
+  },
+  "xs.additive-stiff-string": {
+   "measuredOVE": 18.56,
+   "modelOVE": 18.52
+  },
+  "xs.fm-bell": {
+   "measuredOVE": 19.057,
+   "modelOVE": 19.32
+  },
+  "xs.pm-keys": {
+   "measuredOVE": 25.129,
+   "modelOVE": 31.32
+  },
+  "xs.pm-brass": {
+   "measuredOVE": 18.106,
+   "modelOVE": 19.32
+  },
+  "xs.sample-reference": {
+   "measuredOVE": 9.955,
+   "modelOVE": 10.32
+  }
+ },
+ "fx": {
+  "drive": {
+   "measuredOVE": 6.35
+  },
+  "chorus": {
+   "measuredOVE": 5.276
+  },
+  "delay": {
+   "measuredOVE": 5.615
+  },
+  "reverb2s": {
+   "measuredOVE": 43.807
+  }
+ },
+ "export": {
+  "notes": 500,
+  "seconds": 25.9,
+  "ms": 2834,
+  "realtimeFactor": 9.14
+ }
+}

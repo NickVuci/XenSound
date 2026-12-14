@@ -173,8 +173,12 @@ export function createHybridKernel() {
       this.stereo = !!cfg.stereo;
       this.nanResets = 0;
       // Clock: project beats against voice age (piecewise linear), and project seconds at the onset.
-      this.clockT = Float64Array.from(cfg.clock.t); this.clockB = Float64Array.from(cfg.clock.b);
-      this.clockBpm = cfg.clock.bpm; this.clockI = 0;
+      // A shared tempo table (G-2.3) arrives as Float64Arrays in project seconds with origin = the
+      // voice's project onset; an inline clock is already relative to the onset (origin 0).
+      const own = a => a instanceof Float64Array ? a : Float64Array.from(a);
+      this.clockT = own(cfg.clock.t); this.clockB = own(cfg.clock.b);
+      this.clockOrigin = cfg.clock.origin ?? 0;
+      this.clockBpm = cfg.clock.bpm; this.clockI = this.clockT.length;   // first lookup searches
       // Sources and destinations.
       this.src = new Float64Array(SOURCES.length);
       this.acc = new Float64Array(ND);
@@ -219,12 +223,16 @@ export function createHybridKernel() {
       this.control(false);
     }
 
-    beatAt(age) {
-      const t = this.clockT, b = this.clockB, n = t.length;
-      if (!n) return age * this.clockBpm / 60;
+    beatAt(voiceAge) {
+      const t = this.clockT, b = this.clockB, n = t.length, age = voiceAge + this.clockOrigin;
+      if (!n) return voiceAge * this.clockBpm / 60;
       if (age <= t[0]) return b[0] + (age - t[0]) * this.clockBpm / 60;
       let i = this.clockI;
-      if (i >= n || t[i] > age) i = 0;
+      if (i >= n || t[i] > age) {   // binary search on a jump back (and the first call)
+        let lo = 0, hi = n - 1;
+        while (lo < hi) { const m = (lo + hi + 1) >> 1; if (t[m] <= age) lo = m; else hi = m - 1; }
+        i = lo;
+      }
       while (i + 1 < n && t[i + 1] <= age) i++;
       this.clockI = i;
       if (i + 1 >= n) {

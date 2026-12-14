@@ -1,0 +1,97 @@
+name: Performance benchmark
+# Audit 2026-12-13, G-0.4. Offline Web Audio cost of every factory preset, the effects stages and a
+# chunked export, relative to one oscillator voice in the same session (bench/perf.mjs),
+# compared with packages/xen-audio/bench/baselines/<browser>.json (bench/compare.mjs): a preset > 25%
+# more expensive in two runs, the presets > 10% more expensive on average, or an effects stage
+# > 25% worse fails the job. Results are kept as artifacts.
+#   nightly (default branch) and on demand: check against the baseline
+#   on demand with mode=baseline, or a push to a bench/** branch: three runs, median written as the
+#   new baseline and uploaded as an artifact to commit
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: check (compare with the baseline) or baseline (write a new one from three runs)
+        default: check
+        type: choice
+        options: [check, baseline]
+  push:
+    branches: ['bench/**']
+permissions:
+  contents: read
+jobs:
+  perf:
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      MODE: ${{ github.event_name == 'push' && 'baseline' || inputs.mode || 'check' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Playwright version
+        id: pw
+        run: echo "version=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}-${{ matrix.browser }}
+      - name: Install ${{ matrix.browser }}
+        run: npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Check against the baseline
+        if: env.MODE == 'check'
+        working-directory: packages/xen-audio
+        run: |
+          mkdir -p ../../bench-out
+          node bench/perf.mjs --browser ${{ matrix.browser }} --out ../../bench-out/perf-${{ matrix.browser }}.json
+          node bench/compare.mjs ../../bench-out/perf-${{ matrix.browser }}.json
+      - name: New baseline from three runs
+        if: env.MODE == 'baseline'
+        working-directory: packages/xen-audio
+        run: |
+          mkdir -p ../../bench-out
+          for i in 1 2 3; do node bench/perf.mjs --browser ${{ matrix.browser }} --out ../../bench-out/run$i-${{ matrix.browser }}.json; done
+          node bench/compare.mjs --update ../../bench-out/run1-${{ matrix.browser }}.json ../../bench-out/run2-${{ matrix.browser }}.json ../../bench-out/run3-${{ matrix.browser }}.json --baseline ../../bench-out/baseline-${{ matrix.browser }}.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: perf-${{ matrix.browser }}-${{ env.MODE }}
+          path: bench-out/
+          if-no-files-found: warn
+
+  # Baseline mode: commit the new baselines to the branch that ran (bench/** or a manual run), so they
+  # can be reviewed and merged like any change. Only this job may write.
+  commit-baseline:
+    needs: perf
+    if: github.event_name == 'push' || inputs.mode == 'baseline'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: perf-*-baseline
+          path: artifacts
+      - name: Commit baselines
+        run: |
+          mkdir -p packages/xen-audio/bench/baselines
+          for b in chromium firefox; do cp artifacts/perf-$b-baseline/baseline-$b.json packages/xen-audio/bench/baselines/$b.json; done
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add packages/xen-audio/bench/baselines
+          git diff --cached --quiet && exit 0
+          git commit -m "Performance baselines from run ${{ github.run_id }} (median of three runs) [skip ci]"
+          git push

@@ -12,15 +12,25 @@
 
 import {createHybridKernel} from './hybrid/kernel.mjs';
 
-export const WORKLET_PROCESSORS = Object.freeze(['xs-store', 'xs-hybrid-voice']);
+export const WORKLET_PROCESSORS = Object.freeze(['xs-store', 'xs-hybrid-voice', 'xs-silence']);
 
 // XenSound Studio hybrid voice (xs.hybrid@1). The kernel is the same function the PCM harness runs
 // (hybrid/render.mjs), embedded by source; tables arrive once per context through the store
 // ('xs-table:' + id) and are shared by every voice. Parameters: `frequency` f0(t) (a-rate, D-009),
 // `detune` acoustic cents, `cutoff` expression cents, `index` expression factor, `gate` (1 held,
-// < 0.5 from the musical release on). processorOptions: {cfg} from hybrid/definition.mjs voiceConfig.
+// < 0.5 from the musical release on). processorOptions: {cfg} from hybrid/definition.mjs voiceConfig,
+// tables, and for offline renders `offline` (a voice whose kernel starts after its onset frame is
+// reported as an error: the render would otherwise be silently wrong) and `announce` (post {ready}
+// from the constructor, so a chunked render can wait for its voices before it resumes, Stage 1 1.1).
 const HYBRID_WORKLET = String.raw`
 const HK = (${createHybridKernel.toString()})();
+// A voice configuration with its shared tempo table resolved from the store (G-2.3), or null while
+// the table has not arrived.
+function withClock(cfg) {
+  if (!cfg.clock || !cfg.clock.table) return cfg;
+  const clock = store.get('xs-tempo:' + cfg.clock.table);
+  return clock ? {...cfg, clock: {t: clock.t, b: clock.b, origin: cfg.clock.origin, bpm: cfg.clock.bpm}} : null;
+}
 class HybridVoice extends AudioWorkletProcessor {
   static get parameterDescriptors() {
     return [{name: 'frequency', defaultValue: 440, minValue: 0, maxValue: 1e6, automationRate: 'a-rate'},
@@ -31,12 +41,15 @@ class HybridVoice extends AudioWorkletProcessor {
   }
   constructor(options) {
     super();
-    this.cfg = options.processorOptions.cfg;
-    this.ids = options.processorOptions.tables;
+    const o = options.processorOptions;
+    this.cfg = o.cfg;
+    this.ids = o.tables;
+    this.offline = !!o.offline;
     this.life = new Lifetime();
     this.voice = null;
     this.failed = false;
     this.params = {freq: null, detune: null, cutoff: null, index: null, gate: null};
+    if (o.announce) this.port.postMessage({ready: true});
   }
   process(inputs, outputs, parameters) {
     if (!this.life.alive(inputs)) return false;
@@ -45,8 +58,13 @@ class HybridVoice extends AudioWorkletProcessor {
     if (!this.voice) {
       const tables = new Map();
       for (const id of this.ids) { const t = store.get('xs-table:' + id); if (!t) { L.fill(0); if (R) R.fill(0); return true; } tables.set(id, t); }
-      try { this.voice = new HK.Voice(this.cfg, tables, sampleRate); }
+      const cfg = withClock(this.cfg);
+      if (!cfg) { L.fill(0); if (R) R.fill(0); return true; }
+      try { this.voice = new HK.Voice(cfg, tables, sampleRate); }
       catch (error) { this.failed = true; this.port.postMessage({error: String(error && error.message || error)}); L.fill(0); if (R) R.fill(0); return true; }
+      if (this.offline && currentFrame > this.cfg.startFrame)
+        this.port.postMessage({error: 'it started ' + ((currentFrame - this.cfg.startFrame) * 1000 / sampleRate).toFixed(1) +
+          ' ms after its onset in an offline render (its audio processor was not ready in time)'});
     }
     const P = this.params;
     P.freq = parameters.frequency; P.detune = parameters.detune; P.cutoff = parameters.cutoff; P.index = parameters.index; P.gate = parameters.gate;
@@ -55,6 +73,7 @@ class HybridVoice extends AudioWorkletProcessor {
   }
 }
 registerProcessor('xs-hybrid-voice', HybridVoice);
+
 `;
 
 export const WORKLET_SOURCE = String.raw`
@@ -75,6 +94,7 @@ class Store extends AudioWorkletProcessor {
     super();
     this.port.onmessage = e => {
       const {id, data} = e.data;
+      if (e.data.delete) { store.delete(id); return; }
       store.set(id, data);
       this.port.postMessage({stored: id, length: data.length});
     };
@@ -82,6 +102,30 @@ class Store extends AudioWorkletProcessor {
   process() { return true; }
 }
 registerProcessor('xs-store', Store);
+
+// Silence meter (audit G-4.2): posts {silent} once its input has stayed below threshold (absolute
+// sample value) for the given seconds, then ends. An input with no active connections counts as silent.
+class Silence extends AudioWorkletProcessor {
+  constructor(options) {
+    super();
+    const o = options.processorOptions;
+    this.need = Math.ceil(o.seconds * sampleRate); this.limit = o.threshold; this.quiet = 0; this.done = false;
+    this.port.onmessage = () => { this.done = true; };
+  }
+  process(inputs) {
+    if (this.done) return false;
+    const channels = inputs[0] || [];
+    let loud = false;
+    for (const x of channels) { for (let i = 0; i < x.length; i++) if (!(Math.abs(x[i]) < this.limit)) { loud = true; break; } if (loud) break; }
+    if (loud) { this.quiet = 0; return true; }
+    this.quiet += channels.length ? channels[0].length : 128;
+    if (this.quiet < this.need) return true;
+    this.done = true;
+    this.port.postMessage({silent: currentTime});
+    return false;
+  }
+}
+registerProcessor('xs-silence', Silence);
 ` + HYBRID_WORKLET;
 
 /**
@@ -124,15 +168,62 @@ export function loadWorklets(resources) {
   });
 }
 
+// Readiness of processors in offline renders (Stage 1, 1.1). AudioWorklet processors are constructed
+// asynchronously on the audio thread. A chunked offline render creates a window's voices while it is
+// suspended and then resumes, rendering far faster than real time: a voice whose processor is not
+// constructed in time starts late. Processors created with `announce` post {ready} from their
+// constructor; processorsSettled() resolves once every announced processor of the context has.
+const unannounced = new WeakMap();   // raw context -> Set of pending promises
+const unheard = new WeakSet();       // raw contexts where an announcement timed out: stop announcing
+/** True when processors created now in this (offline) context should announce their construction. */
+export const announces = resources => !unheard.has(resources.raw);
+/** Register a processor that will announce itself; returns ready(), to call on {ready} or failure. */
+export function expectReady(resources) {
+  let set = unannounced.get(resources.raw);
+  if (!set) unannounced.set(resources.raw, set = new Set());
+  let resolve;
+  const pending = new Promise(r => { resolve = r; });
+  set.add(pending);
+  let done = false;
+  return () => { if (done) return; done = true; set.delete(pending); resolve(); };
+}
+/**
+ * Resolves true once every announced processor of the context is constructed, or false after
+ * timeoutMs. A browser that does not deliver the announcements while the render is suspended times
+ * out once; that context then stops announcing, and late voices are still reported as errors.
+ */
+export async function processorsSettled(resources, timeoutMs = 2000) {
+  const set = unannounced.get(resources.raw);
+  if (!set || !set.size) return true;
+  let timer;
+  const timeout = new Promise(r => { timer = setTimeout(() => r(false), timeoutMs); });
+  const settled = await Promise.race([Promise.all([...set]).then(() => true), timeout]);
+  clearTimeout(timer);
+  if (!settled) { unheard.add(resources.raw); set.clear(); }
+  return settled;
+}
+
 /**
  * Report a worklet voice's failure through the engine's onError instead of letting it play silence:
- * an exception in the processor (processorerror) or an error the processor posts ({error}).
+ * an exception in the processor (processorerror) or an error the processor posts ({error}). With
+ * `ready` (from expectReady), the processor's {ready} announcement, or a failure, settles it.
  */
-export function watchWorkletNode(node, resources, label) {
+export function watchWorkletNode(node, resources, label, {ready = null} = {}) {
   const report = message => resources.reportError?.(new Error('XenSound ' + label + ' failed: ' + message));
-  node.onprocessorerror = event => report(event?.message || 'the audio processor stopped with an error');
-  node.port.onmessage = e => { if (e.data && e.data.error) report(String(e.data.error)); };
+  node.onprocessorerror = event => { ready?.(); report(event?.message || 'the audio processor stopped with an error'); };
+  node.port.onmessage = e => {
+    if (e.data && e.data.ready) ready?.();
+    if (e.data && e.data.error) report(String(e.data.error));
+  };
   return node;
+}
+
+/** Delete a value from the worklet store; the next storeValue for `id` posts it again. */
+export function deleteValue(resources, id) {
+  resources.forget?.('xs-buffer:' + id);
+  if (!workletsReady(resources)) return;
+  const node = resources.cache('xs-store-node', () => new AudioWorkletNode(resources.raw, 'xs-store', {numberOfInputs: 0, numberOfOutputs: 1}));
+  node.port.postMessage({id, delete: true});
 }
 
 /** Post sample data to the worklet store once per context; resolves when stored. */

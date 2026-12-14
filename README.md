@@ -15,10 +15,10 @@ An app imports XenSound through these five files and nothing else. Their exports
 
 | Entry point | Package export | What it gives you |
 |---|---|---|
-| `packages/xen-audio/index.mjs` | `@nickvuci/xensound/engine` (also the top level of `.`) | `createXenAudioEngine`: voices, groups, scheduling, Stop, clock, output stage |
+| `packages/xen-audio/index.mjs` | `@nickvuci/xensound/engine` (also the top level of `.`) | `createXenAudioEngine`: voices, groups, scheduling, Stop, clock, output stage, cost budget and overload policies, load meter, shared tempo tables |
 | `packages/xen-audio/instruments.mjs` | `./instruments` | definitions, presets, `instantiate`, validation |
-| `packages/xen-audio/synthesis.mjs` | `./synthesis` | the hybrid engine, its 114-patch factory bank, conversion of retired instruments, spectra, modulation, mixer |
-| `packages/xen-audio/offline.mjs` | `./offline` | `renderOffline` for exports and measurements |
+| `packages/xen-audio/synthesis.mjs` | `./synthesis` | the hybrid engine, its 114-patch factory bank, conversion of retired instruments, spectra, modulation, mixer, cost prediction (`projectCostTimeline`), device calibration, playback profiles |
+| `packages/xen-audio/offline.mjs` | `./offline` | `renderOffline` and `createOfflineRender` (chunked, for dense songs) for exports and measurements, `eventsInWindow` |
 | `packages/xen-audio/analysis.mjs` | `./analysis` | spectrum, frequency, loudness and true-peak measurement |
 
 Browser apps that load modules without a bundler stage `packages/xen-audio` (with XenCore's

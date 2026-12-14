@@ -1,0 +1,44 @@
+{
+ "note": "Audit 2026-12-13, G-4.5: rack drive at 2x instead of 4x oversampling. Absolute OVE on this Linux container differ from the reference laptop, so only the in-session 2x/4x ratio is used: charged drive = reference 4x measurement x median ratio. Harmonics below 16 kHz within 0.19 dB of 4x (sines 220-5500 Hz, drive 0.5-1); no oversampling was 2.86 dB off.",
+ "reference4xOVE": 13.75,
+ "reference": "fx-cost-chrome-2026-12-13.json (drive row, 4x)",
+ "medianRatio": 0.573,
+ "chargedOVE": 7.89,
+ "runs": [
+  {
+   "date": "2026-12-13",
+   "runs": 3,
+   "note": "tests/ scratch comparison, same method (8 racks, saw 220 Hz, 10 s)",
+   "drive2x": 4.82,
+   "drive4x": 8.46,
+   "ratio": 0.57
+  },
+  {
+   "date": "2026-12-13T20:51:12.372Z",
+   "runs": 3,
+   "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.88 Safari/537.36",
+   "cores": 4,
+   "drive2x": 9.67,
+   "drive4x": 11.08,
+   "ratio": 0.873
+  },
+  {
+   "date": "2026-12-13T20:51:42.224Z",
+   "runs": 3,
+   "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.88 Safari/537.36",
+   "cores": 4,
+   "drive2x": 5.93,
+   "drive4x": 12.7,
+   "ratio": 0.467
+  },
+  {
+   "date": "2026-12-13T20:52:53.258Z",
+   "runs": 7,
+   "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.88 Safari/537.36",
+   "cores": 4,
+   "drive2x": 6.14,
+   "drive4x": 10.65,
+   "ratio": 0.577
+  }
+ ]
+}
