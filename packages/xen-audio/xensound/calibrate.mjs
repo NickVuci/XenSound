@@ -33,7 +33,7 @@ export function loadCalibration({storage = globalThis.localStorage, userAgent = 
 
 /**
  * calibrateDevice(options) → {capacityVoices, capacityOVE, capacityMicrosPerSecond, microsPerVoiceSecond,
- *   voiceOVE, stable, voicePool, steps, seconds, userAgent, date}
+ *   voiceOVE, stable, steps, seconds, userAgent, date}
  * Two phases. Ramp: voices are added in steps (8, 16, 32 …), each watched for settleMs + measureMs,
  * until the audio clock falls behind (ratio < minClockRatio). Verify (verifyMs > 0): Chrome updates its
  * underrun counter about once a second, too slowly for short steps, so from the last step the clock
@@ -42,18 +42,17 @@ export function loadCalibration({storage = globalThis.localStorage, userAgent = 
  * ramp alone decides, counting underruns per step (the audit's ceiling routine: settleMs 1200,
  * measureMs 3000, maxUnderruns 2). stable: false when not even the lowest level held.
  * Options: createContext, steps, settleMs (150), measureMs (250), verifyMs (1200), maxSeconds (8),
- * minClockRatio (0.97), maxUnderruns (1), storage (localStorage; null to skip saving), onStep(row),
- * voicePool (false: the per-node voice path; true: the voice pool, G-5.1).
+ * minClockRatio (0.97), maxUnderruns (1), storage (localStorage; null to skip saving), onStep(row).
  */
 export async function calibrateDevice({createContext = () => new (globalThis.AudioContext || globalThis.webkitAudioContext)({latencyHint: 'interactive'}),
   steps = [8, 16, 32, 64, 128, 256, 512, 1024], settleMs = 150, measureMs = 250, verifyMs = 1200, maxSeconds = 8, minClockRatio = 0.97,
-  maxUnderruns = 1, storage = globalThis.localStorage, onStep = () => {}, voicePool = false} = {}) {
+  maxUnderruns = 1, storage = globalThis.localStorage, onStep = () => {}} = {}) {
   const started = wall();
   const instrument = calibrationInstrument();
   const {definition, values} = resolveVoiceParameters(instrument), voiceOVE = costPerVoice(definition, values);
   const microsPerVoiceSecond = await offlineCost(instrument);
   const context = createContext();
-  const audio = createXenAudioEngine({createContext: () => context, budget: 1e6, maxVoices: 4096, outputLimiter: false, voicePool});
+  const audio = createXenAudioEngine({createContext: () => context, budget: 1e6, maxVoices: 4096, outputLimiter: false});
   const rows = [], tokens = [];
   let capacity = 0, made = 0;
   const elapsed = () => (wall() - started) / 1000;
@@ -114,7 +113,7 @@ export async function calibrateDevice({createContext = () => new (globalThis.Aud
   const stable = capacity > 0;
   const capacityVoices = stable ? capacity : Math.max(1, Math.floor(steps[0] / 2));
   const result = {capacityVoices, capacityOVE: round(capacityVoices * voiceOVE), capacityMicrosPerSecond: Math.round(capacityVoices * microsPerVoiceSecond),
-    microsPerVoiceSecond: round(microsPerVoiceSecond), voiceOVE: round(voiceOVE), stable, voicePool,
+    microsPerVoiceSecond: round(microsPerVoiceSecond), voiceOVE: round(voiceOVE), stable,
     steps: rows, seconds: round(elapsed()), userAgent: globalThis.navigator?.userAgent ?? '', date: new Date().toISOString()};
   try { storage?.setItem(CALIBRATION_KEY, JSON.stringify(result)); } catch { /* private mode, quota: not stored */ }
   return result;

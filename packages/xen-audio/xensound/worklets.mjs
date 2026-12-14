@@ -12,7 +12,7 @@
 
 import {createHybridKernel} from './hybrid/kernel.mjs';
 
-export const WORKLET_PROCESSORS = Object.freeze(['xs-store', 'xs-hybrid-voice', 'xs-silence', 'xs-hybrid-pool']);
+export const WORKLET_PROCESSORS = Object.freeze(['xs-store', 'xs-hybrid-voice', 'xs-silence']);
 
 // XenSound Studio hybrid voice (xs.hybrid@1). The kernel is the same function the PCM harness runs
 // (hybrid/render.mjs), embedded by source; tables arrive once per context through the store
@@ -74,97 +74,6 @@ class HybridVoice extends AudioWorkletProcessor {
 }
 registerProcessor('xs-hybrid-voice', HybridVoice);
 
-// Voice pool (audit G-5.1): many hybrid voices in one node, summed into its stereo output. Voices
-// arrive by message ({op: 'add'}) with sample frames for start, release (gate) and stop, and the same
-// nominal trajectory law as the per-node path's frequency AudioParam (exponential between knots, D-009).
-// The shell's 60 ms fade arrives as {op: 'fade'} (the same raised-cosine curve), cancellation as
-// {op: 'kill'}. Ended voices are posted back ({ended: [ids]}); a voice that arrived after its start
-// frame is reported ({late}).
-const POOL_FADE = Float32Array.from({length: 129}, (_, i) => (1 + Math.cos((Math.PI * i) / 128)) / 2);
-class HybridPool extends AudioWorkletProcessor {
-  constructor(options) {
-    super();
-    this.voices = new Map(); this.closed = false;
-    this.L = new Float32Array(128); this.R = new Float32Array(128);
-    // Voices given at construction are exact in every context (offline renders deliver port messages
-    // late); a sealed pool takes no more voices and ends when its last voice has ended.
-    const o = (options && options.processorOptions) || {};
-    this.sealed = !!o.sealed;
-    for (const m of o.voices || []) this.handle(m);
-    if (o.announce) this.port.postMessage({ready: true});
-    this.port.onmessage = e => { for (const m of e.data) this.handle(m); };
-  }
-  handle(m) {
-    if (m.op === 'add') {
-      if (currentFrame > m.startFrame + 128) this.port.postMessage({late: m.id, frames: currentFrame - m.startFrame});
-      this.voices.set(m.id, {m, voice: null, failed: false, seg: 0, fade: -1, fadeLen: 0, end: m.endFrame,
-        P: {freq: new Float32Array(m.points.length ? 128 : 1), detune: new Float32Array([0]), cutoff: new Float32Array([0]),
-          index: new Float32Array([1]), gate: new Float32Array(1)}});
-      if (!m.points.length) this.voices.get(m.id).P.freq[0] = m.hz;
-    } else if (m.op === 'fade') {
-      const v = this.voices.get(m.id);
-      if (v && (v.fade < 0 || m.frame < v.fade)) { v.fade = m.frame; v.fadeLen = m.length; v.end = Math.min(v.end, m.end); }
-    } else if (m.op === 'kill') this.voices.delete(m.id);
-    else if (m.op === 'close') this.closed = true;
-  }
-  // Nominal frequency for frames f0 .. f0 + n - 1 (exponential segments between knots, held after).
-  trajectory(v, f0, n) {
-    const m = v.m, out = v.P.freq, sr = sampleRate;
-    for (let j = 0; j < n; j++) {
-      const t = (f0 + j) / sr - m.at;
-      let k = v.seg;
-      while (k < m.points.length && t > m.points[k].offsetSeconds) k++;
-      v.seg = k;
-      if (t <= 0 || k === 0 && m.points.length === 0) { out[j] = m.hz; continue; }
-      if (k >= m.points.length) { out[j] = m.points[m.points.length - 1].hz; continue; }
-      const t0 = k ? m.points[k - 1].offsetSeconds : 0, h0 = k ? m.points[k - 1].hz : m.hz, p = m.points[k], span = p.offsetSeconds - t0;
-      out[j] = span > 0 ? h0 * Math.pow(p.hz / h0, (t - t0) / span) : p.hz;
-    }
-  }
-  process(inputs, outputs) {
-    if (this.closed) return false;
-    const out = outputs[0], L = out[0], R = out[1] || out[0], n = L.length, f0 = currentFrame;
-    let ended = null;
-    const finish = id => { this.voices.delete(id); (ended = ended || []).push(id); };
-    for (const [id, v] of this.voices) {
-      if (f0 >= v.end) { finish(id); continue; }
-      if (f0 + n <= v.m.startFrame) continue;   // not started: the kernel would only write zeros
-      if (!v.voice) {
-        const tables = new Map();
-        let ready = true;
-        for (const tid of v.m.tables) { const t = store.get('xs-table:' + tid); if (!t) { ready = false; break; } tables.set(tid, t); }
-        const cfg = ready ? withClock(v.m.cfg) : null;
-        if (!cfg) continue;
-        try { v.voice = new HK.Voice(cfg, tables, sampleRate); }
-        catch (error) { this.port.postMessage({error: String(error && error.message || error), id}); finish(id); continue; }
-      }
-      const P = v.P;
-      if (v.m.points.length) this.trajectory(v, f0, n);
-      // Gate: 1 until the musical release frame, then 0 (setValueAtTime semantics).
-      if (f0 + n <= v.m.releaseFrame) { if (P.gate.length !== 1) P.gate = new Float32Array(1); P.gate[0] = 1; }
-      else if (f0 >= v.m.releaseFrame) { if (P.gate.length !== 1) P.gate = new Float32Array(1); P.gate[0] = 0; }
-      else { if (P.gate.length !== n) P.gate = new Float32Array(n); for (let j = 0; j < n; j++) P.gate[j] = f0 + j < v.m.releaseFrame ? 1 : 0; }
-      const q = this.L, r = this.R;
-      const alive = v.voice.process(q, r, n, f0, P);
-      // The shell's fade: setValueCurveAtTime(curve, fade, length) on the voice gain.
-      if (v.fade >= 0 && f0 + n > v.fade) {
-        for (let j = 0; j < n; j++) {
-          const x = (f0 + j - v.fade) / v.fadeLen;
-          if (x < 0) continue;
-          let g = 0;
-          if (x < 1) { const k = x * 128, i = Math.floor(k); g = POOL_FADE[i] + (POOL_FADE[i + 1] - POOL_FADE[i]) * (k - i); }
-          q[j] *= g; r[j] *= g;
-        }
-      }
-      if (v.m.stereo) for (let j = 0; j < n; j++) { L[j] += q[j]; R[j] += r[j]; }
-      else for (let j = 0; j < n; j++) { L[j] += q[j]; R[j] += q[j]; }
-      if (!alive) finish(id);
-    }
-    if (ended) this.port.postMessage({ended});
-    return !(this.sealed && this.voices.size === 0);
-  }
-}
-registerProcessor('xs-hybrid-pool', HybridPool);
 `;
 
 export const WORKLET_SOURCE = String.raw`

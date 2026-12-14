@@ -3,7 +3,6 @@
 // slower machine cancels out and runs can be compared across nights.
 //   presets   every factory preset: 16 voices × 1 s, no effects, measured OVE per voice
 //   fx        effects stages: drive, chorus, delay, reverb 2 s (OVE per rack)
-//   pool      voice pool vs per-node voices, 64 voices of two presets (cost ratio)
 //   export    500 notes, chunked offline render: real-time factor (absolute; reported, not gated)
 // Usage: node bench/perf.mjs [--browser chromium|firefox] [--only id,id] [--out file.json]
 // PLAYWRIGHT_CHANNEL=chrome uses an installed Chrome (chromium only).
@@ -40,9 +39,9 @@ export async function runPerf({engine = engineName, only: ids = only, trials = 3
       await plain(64);
       const msPerOVESecond = (median(await Promise.all([0, 0, 0].map(() => 0)).then(async () => { const xs = []; for (let i = 0; i < trials; i++) xs.push(await plain(256) - await plain(0)); return xs; }))) / (256 * 2);
       // Engine render of `voices` held voices of `instance` for `seconds`, minus an empty engine render.
-      async function engineMs(instance, voices, seconds, voicePool = false) {
+      async function engineMs(instance, voices, seconds) {
         const run = async n => {
-          const r = await createOfflineRender({seconds, channels: 2, engineOptions: {outputLimiter: false, voicePool}});
+          const r = await createOfflineRender({seconds, channels: 2, engineOptions: {outputLimiter: false}});
           await r.engine.prepareInstruments([instance]);
           if (n) r.engine.scheduleInstrumentVoices(Array.from({length: n}, (_, k) => ({voiceId: 'v' + k, onsetAudioSeconds: 0, releaseAudioSeconds: seconds,
             frequencyHz: 110 * 2 ** ((k % 24) / 12), dynamic: 0.01, instrument: instance})), {groupId: 'b'});
@@ -54,7 +53,7 @@ export async function runPerf({engine = engineName, only: ids = only, trials = 3
       }
       const ove = ms => ms / msPerOVESecond;
       const result = {env: {userAgent: navigator.userAgent, cores: navigator.hardwareConcurrency, date: new Date().toISOString(), trials},
-        msPerOVESecond, presets: {}, fx: {}, pool: {}, export: null};
+        msPerOVESecond, presets: {}, fx: {}, export: null};
       const presets = X.HYBRID_PRESETS.filter(p => !ids || ids.includes(p.presetId));
       if (presets.length) await engineMs(editInstance(instantiate(presets[0], {instanceId: 'w'}), NOFX), 4, 0.5);   // warm-up
       for (const p of presets) {
@@ -74,13 +73,6 @@ export async function runPerf({engine = engineName, only: ids = only, trials = 3
         for (const [stage, over, racks] of [['drive', {'fx.drive': 0.5}, 8], ['chorus', {'fx.chorus.mix': 0.5}, 8], ['delay', {'fx.delay.mix': 0.3}, 8],
           ['reverb2s', {'fx.reverb.mix': 0.3}, 2]])
           result.fx[stage] = {measuredOVE: +(ove(await rackMs({...off, ...over}, racks)) / (racks * 4)).toFixed(3)};
-        // Voice pool vs per-node voices.
-        for (const id of ['xss.init', 'xs.pm-keys']) {
-          const p = X.HYBRID_PRESETS.find(x => x.presetId === id); if (!p) continue;
-          const inst = editInstance(instantiate(p, {instanceId: 'q'}), NOFX);
-          const nodes = await engineMs(inst, 64, 2, false), pool = await engineMs(inst, 64, 2, 'always');
-          result.pool[id] = {ratio: +(pool / nodes).toFixed(3)};
-        }
         // Chunked export: 500 notes, 8 at a time, of a light preset.
         const lead = editInstance(instantiate(X.HYBRID_PRESETS.find(x => x.presetId === 'xss.lead-saw') ?? presets[0], {instanceId: 'e'}), NOFX);
         const notes = Array.from({length: 500}, (_, k) => ({voiceId: 'n' + k, onsetAudioSeconds: 0.05 * k, releaseAudioSeconds: 0.05 * k + 0.4,

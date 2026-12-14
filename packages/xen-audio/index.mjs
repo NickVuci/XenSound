@@ -66,10 +66,7 @@ export function createXenAudioEngine({
   // Output limiter ahead of the protector (limiter.mjs): true (defaults), false (protector only), or options.
   outputLimiter = true,
   // Opt-in admission when a window exceeds the budget (G-3.1): 'stop' (default), 'admit-and-report', 'steal-releases'.
-  overloadPolicy: initialPolicy = 'stop', onOverload = () => {},
-  // Opt-in (G-5.1): scheduled hybrid voices without expression run in one pool node per destination.
-  // true: live contexts; 'always': offline renders too (see createInstrumentVoice).
-  voicePool = false
+  overloadPolicy: initialPolicy = 'stop', onOverload = () => {}
 } = {}) {
   const limiterOptions = checkLimiterOptions(outputLimiter);
   const checkBudget = value => {
@@ -161,7 +158,6 @@ export function createXenAudioEngine({
     voice.ended = true;
     removeVoice(voice);
     voice.insert?.release();
-    voice.pooled?.kill();
     for (const s of voiceSources(voice)) s.onended = null;
     for (const s of voiceSources(voice)) { try { s.stop(at); } catch {} }
     for (const n of voiceNodes(voice)) {
@@ -398,12 +394,6 @@ export function createXenAudioEngine({
 
   function fadeVoice(voice, at) {
     if (!voice || voice.ended) return;
-    if (voice.pooled) {
-      if (voice.releaseAt !== null && voice.releaseAt <= at) return;
-      voice.releaseAt = at;
-      voice.pooled.fade(at, RELEASE, STOP_MARGIN);
-      return;
-    }
     // Already fading: leave it alone. An earlier Stop can replace a future
     // release because its curve has not started; no active automation is cut.
     if (voice.releaseAt !== null) {
@@ -419,7 +409,6 @@ export function createXenAudioEngine({
   function silence(voice) {
     if (voice.ended) return;
     if (!context || context.state !== 'running') { destroyVoice(voice); return; }
-    if (voice.pooled) { if (voice.startedAt > context.currentTime) destroyVoice(voice); else fadeVoice(voice, context.currentTime); return; }
     if (voice.startedAt > context.currentTime) {
       if (voice.releaseAt !== null && voice.releaseAt <= context.currentTime) return;
       // Future sequence notes never start; their gain is still zero.
@@ -670,15 +659,10 @@ export function createXenAudioEngine({
       }
     } catch (error) {
       for (const voice of created) destroyVoice(voice);
-      commitEngines();
       throw error;
     }
-    // Engines that batch voices (the hybrid voice pool, G-5.1) build their nodes now, before the caller
-    // can start or resume rendering.
-    commitEngines();
     return tokens;
   }
-  function commitEngines() { for (const engine of registeredEngines()) { try { engine.commit?.(); } catch (error) { onError(error); } } }
 
   // ---- Overload policies (audit G-3.1) -------------------------------------------------------
   // 'stop' (default, D-013): a window over budget or over the voice limit is rejected whole.
@@ -824,28 +808,6 @@ export function createXenAudioEngine({
     if (inputForVoice) {
       try { destination = inputForVoice(destination); }
       catch (error) { insert?.release(); throw error; }
-    }
-    // voicePool: true pools in live contexts only; 'always' also offline (tests, benchmarks): offline
-    // renders in some browsers (WebKit) deliver main-thread messages to the pool only after the
-    // render, so cancelling pooled voices mid-render is reliable offline only in Chromium.
-    if ((voicePool === 'always' || (voicePool && !context.whenFinished)) && registered.pool && !expression && release !== null) {
-      // Pooled voice (G-5.1): the engine's pool node for this destination plays it; no per-voice nodes.
-      let voice = null;
-      const ended = () => {
-        if (!voice || voice.ended) return;
-        voice.ended = true;
-        removeVoice(voice);
-        insert?.release();
-      };
-      let handle;
-      try {
-        handle = registered.pool({context, destination, values, at, release, hz, points, dynamic, seed, timing,
-          resources: resourcesFor(context), onEnded: ended});
-      } catch (error) { insert?.release(); throw error; }
-      voice = {pooled: handle, sources: [], nodes: [], gate: null, startedAt: at, releaseAt: null, ended: false, group,
-        revision: voiceRevision, cost, handle: null, musicalReleaseAt: release, extraSources: [], insert, tempo: tempoOf(timing)};
-      addVoice(voice);
-      return voice;
     }
     const gate = context.createGain();
     gate.gain.value = 1;
@@ -1201,7 +1163,7 @@ export function createXenAudioEngine({
     dispose,
     getStatus: () => ({state: disposed ? 'disposed' : context?.state ?? 'none',
       clockRevision, activeVoices: voices.size, maxVoices, budget, budgetUsed: usedBudget(),
-      budgetBreakdown: {voices: ove.voices, racks: ove.racks, mixer: ove.mixer}, load: loadStatus(), outputStage, voicePool, latencyHint,
+      budgetBreakdown: {voices: ove.voices, racks: ove.racks, mixer: ove.mixer}, load: loadStatus(), outputStage, latencyHint,
       overload: {policy: overloadPolicy, skipped: overload.skipped, stolen: overload.stolen},
       outputStageLatencyMs: limiterLatency * 1000}),
     scheduleInstrumentVoices,

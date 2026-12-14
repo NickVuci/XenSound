@@ -486,14 +486,6 @@
    "measuredOVE": 38.584
   }
  },
- "pool": {
-  "xss.init": {
-   "ratio": 0.89
-  },
-  "xs.pm-keys": {
-   "ratio": 0.972
-  }
- },
  "export": {
   "notes": 500,
   "seconds": 25.9,

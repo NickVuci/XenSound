@@ -3,7 +3,7 @@
 //   - a preset costs > 25% more than its baseline in two full runs (the lower counts: one run on a
 //     shared machine can read 25–35% high for a few presets);
 //   - the geometric mean over all presets is > 10% higher (a broad slowdown);
-//   - an effects stage costs > 25% more, or the voice pool's cost ratio is > 25% worse.
+//   - an effects stage costs > 25% more.
 // The export real-time factor is absolute (machine-dependent) and only reported.
 // The baseline is the median of several full runs (--update run1.json run2.json run3.json).
 // Usage: node bench/compare.mjs current.json [--baseline file]
@@ -26,11 +26,10 @@ const median = xs => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 if (flag('--update') !== null) {
   // The baseline is the per-figure median of several full runs (one run on a shared machine is too noisy).
   const merged = {browser: current.browser, env: {...current.env, runs: runs.length, dates: runs.map(r => r.env.date)},
-    msPerOVESecond: median(runs.map(r => r.msPerOVESecond)), presets: {}, fx: {}, pool: {},
+    msPerOVESecond: median(runs.map(r => r.msPerOVESecond)), presets: {}, fx: {},
     export: {...current.export, realtimeFactor: median(runs.map(r => r.export?.realtimeFactor ?? 0))}};
   for (const id of Object.keys(current.presets)) merged.presets[id] = {...current.presets[id], measuredOVE: median(runs.map(r => r.presets[id].measuredOVE))};
   for (const id of Object.keys(current.fx ?? {})) merged.fx[id] = {measuredOVE: median(runs.map(r => r.fx[id].measuredOVE))};
-  for (const id of Object.keys(current.pool ?? {})) merged.pool[id] = {ratio: median(runs.map(r => r.pool[id].ratio))};
   await mkdir(dirname(baselineFile), {recursive: true});
   await writeFile(baselineFile, JSON.stringify(merged, null, 1) + '\n');
   console.log('Baseline written from ' + runs.length + ' run(s): ' + baselineFile);
@@ -61,11 +60,6 @@ for (const [stage, v] of Object.entries(current.fx ?? {})) {
   const b = baseline.fx?.[stage]; if (!b) continue;
   const r = ratio(v.measuredOVE, b.measuredOVE);
   if (r > LIMIT) failures.push('effects stage ' + stage + ' costs ' + r.toFixed(2) + '× its baseline');
-}
-for (const [id, v] of Object.entries(current.pool ?? {})) {
-  const b = baseline.pool?.[id]; if (!b) continue;
-  const r = ratio(v.ratio, b.ratio);
-  if (r > LIMIT) failures.push('voice pool on ' + id + ': cost ratio ' + r.toFixed(2) + '× its baseline');
 }
 const worst = [...rows].sort((a, b) => b.r - a.r).slice(0, 5).map(row => row.id + ' ' + row.r.toFixed(2) + '×');
 console.log(JSON.stringify({browser: current.browser, presets: rows.length, meanRatio: +mean.toFixed(3), worst, confirmed: notes,
