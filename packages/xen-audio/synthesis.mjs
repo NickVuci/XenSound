@@ -5,3 +5,4 @@
 export * from './xensound/index.mjs';
 export {projectCostTimeline} from './xensound/cost-timeline.mjs';
 export {calibrateDevice, loadCalibration, calibrationInstrument, CALIBRATION_KEY} from './xensound/calibrate.mjs';
+export {PLAYBACK_PROFILES, profileSettings, applyProfile} from './xensound/profiles.mjs';

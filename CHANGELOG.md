@@ -113,6 +113,14 @@ From the 2026-12-13 audio performance audit (`docs/audit-2026-12-13`, branch `au
   0.66× (`xss.lead-saw`), 0.75× (`xs.pm-keys`); live in a headless Linux container, 256 voices
   stable vs 128–192 per-node (1.3–2×). Voices are charged the same OVE on both paths for now.
   `calibrateDevice({voicePool})` probes either path.
+- **Playback profiles** (G-3.3). `PLAYBACK_PROFILES`, `profileSettings(id, calibration)` and
+  `applyProfile(engine, settings)` (synthesis.mjs): Standard (the defaults, unchanged), Balanced (75% of
+  the calibrated capacity, `balanced` latency), Maximum fidelity (60%, `playback` latency), Low latency
+  (50%, `interactive`), Mobile (50%, `playback`, `steal-releases` over budget) and Offline (no live
+  budget). Calibrated profiles fall back to 512 OVE without a calibration. Profiles change admission,
+  buffering and the overload policy, never synthesis (adaptive oversampling, G-4.4, is not built). The
+  engine gains `setBudget(ove)`, `setLatencyHint(hint)` (replaces the context at the next `prepare()`;
+  refused while voices sound), a `latencyHint` option, and passes `{latencyHint}` to `createContext`.
 
 ## 0.2.0 — 2026-12-12: foundation hardening
 

@@ -38,8 +38,8 @@ The audit is on branch `audit/performance-2026-12-13` (`docs/audit-2026-12-13/`)
 | 4 | Cull muted tracks, share the tempo table | G-2.2, G-2.3 | Done: `prepareTempoTable` (23.2 KB → 1.0 KB per voice); XenStudio sends one table per run and culls muted tracks, on `perf/xensound-audit`. |
 | 5 | Centralized polyphonic worklet, then decide on WASM SIMD | G-5.1, G-5.2 | G-5.1 done, opt-in (`voicePool: true`): same sound within 1.1e-5, offline 0.63–0.75× per voice, live 1.3–2× in a container but **1× on the reference laptop** (192 = 192). Stays opt-in; the live bottleneck there is not per-node overhead. G-5.2 (SIMD) only if a bench shows kernel time is what limits. |
 
-Also done: G-1.3, G-1.4, G-1.5, G-1.6 (correctness), G-3.1 (overload policies). Not started: G-0.4
-(benchmarks in CI), G-3.3 (profiles), G-4.3 (shared sends), G-4.4 (adaptive oversampling), G-6.x.
+Also done: G-1.3, G-1.4, G-1.5, G-1.6 (correctness), G-3.1 (overload policies). Also done: G-3.3 (profiles; XenStudio picker on its branch `perf/playback-profiles`). Not started: G-0.4
+(benchmarks in CI), G-4.3 (shared sends), G-4.4 (adaptive oversampling), G-6.x.
 
 ## Open
 

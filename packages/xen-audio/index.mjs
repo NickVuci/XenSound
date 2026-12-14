@@ -57,8 +57,10 @@ export function audibleContextTime(context, performanceMs) {
 }
 
 export function createXenAudioEngine({
-  createContext = () =>
-    new (globalThis.AudioContext || globalThis.webkitAudioContext)({latencyHint: 'interactive'}),
+  // Called with {latencyHint} (setLatencyHint and profiles, G-3.3); a custom factory may ignore it.
+  createContext = ({latencyHint: hint = 'interactive'} = {}) =>
+    new (globalThis.AudioContext || globalThis.webkitAudioContext)({latencyHint: hint}),
+  latencyHint: initialLatencyHint = 'interactive',
   onError = () => {},
   maxVoices = 512, resumeTimeoutMs = 5000, budget = 512,
   // Output limiter ahead of the protector (limiter.mjs): true (defaults), false (protector only), or options.
@@ -69,8 +71,18 @@ export function createXenAudioEngine({
   voicePool = false
 } = {}) {
   const limiterOptions = checkLimiterOptions(outputLimiter);
-  if (!Number.isFinite(budget) || budget < 1 || budget > 1e6)
-    throw new RangeError('budget must be a number in [1, 1000000] OVE.');
+  const checkBudget = value => {
+    if (!Number.isFinite(value) || value < 1 || value > 1e6) throw new RangeError('budget must be a number in [1, 1000000] OVE.');
+    return value;
+  };
+  checkBudget(budget);
+  const LATENCY = ['interactive', 'balanced', 'playback'];
+  const checkLatency = hint => {
+    if (!LATENCY.includes(hint) && !(Number.isFinite(hint) && hint > 0 && hint <= 1))
+      throw new RangeError('latencyHint must be interactive, balanced, playback or seconds in (0, 1].');
+    return hint;
+  };
+  let latencyHint = checkLatency(initialLatencyHint);
   if (!Number.isFinite(resumeTimeoutMs) || resumeTimeoutMs <= 0)
     throw new RangeError('Invalid audio resume timeout.');
   if (!Number.isSafeInteger(maxVoices) || maxVoices < 1 || maxVoices > 4096)
@@ -226,7 +238,7 @@ export function createXenAudioEngine({
         detachContext();
         resumePromise = null;
       }
-      context = createContext();
+      context = createContext({latencyHint});
       clockRevision++;
       const input = context.createGain();
       protector = context.createWaveShaper();
@@ -1048,6 +1060,33 @@ export function createXenAudioEngine({
     return handle;
   }
 
+  /** Change the OVE budget (profiles, G-3.3). Voices already admitted keep playing. */
+  function setBudget(value) {
+    if (disposed) throw Error('Audio engine is disposed.');
+    budget = checkBudget(value);
+  }
+  /**
+   * Change the context's latency hint (profiles, G-3.3). A browser fixes it when the context is
+   * created, so a running context is closed and the next prepare() opens one with the new hint.
+   * Refused while voices sound. Returns true when the context will be replaced.
+   */
+  function setLatencyHint(hint) {
+    if (disposed) throw Error('Audio engine is disposed.');
+    checkLatency(hint);
+    if (hint === latencyHint) return false;
+    if (voices.size) throw new Error('Stop playback before changing the latency hint.');
+    latencyHint = hint;
+    if (!context || context.state === 'closed') return false;
+    notifyStop();
+    const old = context;
+    detachContext();
+    context = undefined;
+    clockRevision++;
+    resumePromise = null;
+    try { old.close?.(); } catch {}
+    return true;
+  }
+
   function getInstrumentInfo(instance) {
     const {definition, values} = resolveVoiceParameters(instrumentOf(instance));
     return {definition: {id: definition.definitionId, version: definition.version}, engine: definition.engine,
@@ -1081,12 +1120,15 @@ export function createXenAudioEngine({
     dispose,
     getStatus: () => ({state: disposed ? 'disposed' : context?.state ?? 'none',
       clockRevision, activeVoices: voices.size, maxVoices, budget, budgetUsed: usedBudget(),
-      budgetBreakdown: {voices: ove.voices, racks: ove.racks, mixer: ove.mixer}, load: loadStatus(), outputStage, voicePool,
+      budgetBreakdown: {voices: ove.voices, racks: ove.racks, mixer: ove.mixer}, load: loadStatus(), outputStage, voicePool, latencyHint,
       overload: {policy: overloadPolicy, skipped: overload.skipped, stolen: overload.stolen},
       outputStageLatencyMs: limiterLatency * 1000}),
     scheduleInstrumentVoices,
     scheduleVoiceWindow,
     setOverloadPolicy,
+    setBudget,
+    setLatencyHint,
+    getLatencyHint: () => latencyHint,
     getOverloadPolicy: () => overloadPolicy,
     /** Every voice an overload policy skipped or stole since the last clear (up to 10 000 entries). */
     getOverloadReport: () => overload.entries.map(entry => ({...entry})),
