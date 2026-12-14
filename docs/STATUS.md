@@ -1,7 +1,23 @@
 # XenSound status
 
-Last updated 2026-12-13 (`dev`, after the performance audit's Phases 0–4 XenSound work). This page is the current truth. The B.05 records in
-[history](history/README.md) describe how the engine was built.
+Last updated 2026-12-14 (0.3.0). This page is the current truth. The B.05 records in
+[history](history/README.md) describe how the engine was built; the performance audit is on branch
+`audit/performance-2026-12-13` (`docs/audit-2026-12-13/`).
+
+## Scope (owner, 2026-12-14)
+
+- **No new features.** A feature is added only when an app needs it. Apps: XenStudio (first), the
+  lessons (second, next).
+- **Kept from the audit:** chunked export, shared effects sections and tempo tables, cost accounting
+  (OVE by owner, measured effect costs, prediction before Play) and the performance benchmark.
+- **Removed:** the voice pool (no live gain on the reference laptop; D-056 withdrawn).
+- **Calibration and profiles stay**, because XenStudio playback still overloads without them (rule:
+  park them unless it does). Tidal Prism-equivalent fixture at the 512 OVE default, every fix in:
+  1 651 notes stop at 0.88 s needing 554 OVE (song peak 1 610 OVE, 62% effects racks); 399 notes stop
+  at 2.32 s needing 537 OVE (peak 992 OVE, 89% racks). They only partly help: a calibrated Balanced
+  budget on the reference laptop (about 922 OVE) is still below those peaks, and Mobile keeps playing by
+  skipping notes and ending releases early (every one shown in XenStudio). What remains is mostly
+  reverb and delay.
 
 ## Ready to build on
 
@@ -13,57 +29,43 @@ Last updated 2026-12-13 (`dev`, after the performance audit's Phases 0–4 XenSo
 | Retired instruments (subtractive, additive, FM, PM, sample) convert to hybrid | Verified: every preset within 0.5 dB and 12 % timbre of the retired engines | `render-convert.mjs`, `tests/fixtures/legacy-reference.json` |
 | Envelopes, filter, key tracking (hybrid) | Verified: ADSR oracle ≤ 0.3 %, boundaries within 1 sample, filter within 0.001 dB of the analytic response | `render-convert.mjs` |
 | Output stage (look-ahead limiter, protector) | Verified | `render-limiter.mjs`, `limiter.test.mjs` |
-| Factory bank (114 hybrid patches, Classic and Spectral included): −23 LUFS previews, ≤ −1 dBTP | Verified | `calibrate-hybrid.mjs` |
+| Factory bank (114 hybrid patches, Classic and Spectral included): −23 LUFS previews, ≤ −1 dBTP | Verified by measurement; **not yet by ear** | `calibrate-hybrid.mjs` |
 | Public API (five entry points, frozen surface) | Enforced | `tests/api.test.mjs` |
-| Offline rendering (`renderOffline`) | Verified | `render-limiter.mjs` §7 |
+| Offline rendering, upfront and chunked | Verified: chunked = upfront within float summation order; renders wait for their voices' processors (D-058), repeated renders identical, a late voice is an error | `render-limiter.mjs` §7, `render-chunked.mjs` |
+| Cost accounting (OVE by owner, O(1), breakdown in errors; measured effect costs) | Verified | `budget-racks.test.mjs`, `lifecycle.test.mjs`, `bench/fx-cost.mjs` |
+| Cost prediction before Play (`projectCostTimeline`) | Verified: never below the engine at any scheduling window; Tidal Prism 1 651 notes predicted 554.48 OVE, engine rejected at 554.48 | `render-cost-timeline.mjs`, `cost-timeline.test.mjs`; XenStudio `cost-forecast-browser.mjs` |
+| Effects sections (instance + shared, IR cache, release on cancel, silence bypass, synced delays on the tempo map) | Verified | `render-racks.mjs`, `render-chunked.mjs`, `budget-racks.test.mjs` |
+| Shared tempo tables (one per tempo map, evicted when unused, D-059) | Verified | `tempo-tables.test.mjs`, `render-racks.mjs` |
+| Overload policies (`'stop'` default; opt-in `'admit-and-report'`, `'steal-releases'`; budget and voice limit, D-060; every affected voice reported) | Verified: Tidal Prism 1 651 notes plays to the end at 512 OVE under both | `budget-racks.test.mjs`; XenStudio shows them (`cost-forecast-browser.mjs` verifyAppOverload) |
+| Live load meter (`getStatus().load`) | Working | `budget-racks.test.mjs` |
+| Device calibration (`calibrateDevice`) and profiles | Working, approximate: reference laptop probes 128–192 voices against a ceiling of 192, 5–8 s (the audit asked for ±25% and < 6 s) | `render-calibrate.mjs`, `profiles.test.mjs`, `bench/results/laptop-check-2026-12-14.json` |
 | Portable single-file pages (`file://`, worklets via data URL) | Verified | `lab.mjs`, `studio.mjs` portable runs |
 | CI | Unit tests on every push; all browser suites in Chromium, Firefox and WebKit | `.github/workflows/verify.yml` |
-| Performance regressions | Nightly offline benchmark (presets, effects, voice pool, export) against committed baselines, Chromium and Firefox | `.github/workflows/bench.yml`, `bench/perf.mjs`, `bench/compare.mjs` |
-| Cost accounting (OVE by owner: voices, effects sections, mixer; O(1); breakdown in errors) | Verified | `budget-racks.test.mjs`, `lifecycle.test.mjs` |
-| Cost prediction before Play (`projectCostTimeline`) | Verified: never below the engine at any scheduling window; Tidal Prism 1 651 events predicted 554.48 OVE, engine rejected at 554.48 | `render-cost-timeline.mjs`, `cost-timeline.test.mjs`; XenStudio `cost-forecast-browser.mjs` |
-| Effects sections (instance + shared, IR cache, release on cancel, silence bypass, synced delays on the tempo map) | Verified | `render-racks.mjs`, `render-chunked.mjs`, `budget-racks.test.mjs` |
-| Chunked offline rendering (`createOfflineRender().render({window})`) | Verified: equal to upfront within float summation order | `render-chunked.mjs` |
-| Live load meter (`getStatus().load`) and device calibration probe (`calibrateDevice`) | Working; probe accuracy not yet checked on the reference laptop | `budget-racks.test.mjs`, `render-calibrate.mjs` |
-| Voice pool (`voicePool: true`, opt-in): one worklet node per destination for scheduled hybrid voices | Verified against per-node voices (≤ 1.1e-5) | `render-pool.mjs` |
-| Overload policies (`'stop'` default; opt-in `'admit-and-report'`, `'steal-releases'`, every affected voice reported) | Verified: Tidal Prism 1 651 events plays to the end at 512 OVE under both | `budget-racks.test.mjs` |
-
-## Performance audit 2026-12-13: progress
-
-The audit is on branch `audit/performance-2026-12-13` (`docs/audit-2026-12-13/`). Its five top actions:
-
-| # | Action | Tasks | State |
-|---|---|---|---|
-| 1 | Chunk the WAV export | G-1.1 | XenSound done (`createOfflineRender` windows). XenStudio `renderSong` is on `perf/chunked-export` (and `perf/xensound-audit`), not merged to `main`. Its equivalence test failed twice in earlier runs (dry case, up to 11 561 LSB) but passed in the last six (≤ 1 LSB); cause not found. |
-| 2 | Instrument the budget | G-0.1, G-0.2, G-0.3, G-0.5 | XenSound done. XenStudio's warning before Play (G-0.3) is on `perf/xensound-audit`. The calibration settings UI in XenStudio (G-0.5) is not started. |
-| 3 | Fix effects racks | G-2.1, G-4.1, G-4.2, G-2.4, G-1.2 | Done (plus G-4.5, a 2× rack drive charged 8 OVE). G-4.2 helps quiet and sparse material; loud reverbs reach their modelled tail first. |
-| 4 | Cull muted tracks, share the tempo table | G-2.2, G-2.3 | Done: `prepareTempoTable` (23.2 KB → 1.0 KB per voice); XenStudio sends one table per run and culls muted tracks, on `perf/xensound-audit`. |
-| 5 | Centralized polyphonic worklet, then decide on WASM SIMD | G-5.1, G-5.2 | G-5.1 done, opt-in (`voicePool: true`): same sound within 1.1e-5, offline 0.63–0.75× per voice, live 1.3–2× in a container but **1× on the reference laptop** (192 = 192). Stays opt-in; the live bottleneck there is not per-node overhead. G-5.2 (SIMD) only if a bench shows kernel time is what limits. |
-
-Also done: G-1.3, G-1.4, G-1.5, G-1.6 (correctness), G-3.1 (overload policies). Also done: G-3.3 (profiles; XenStudio picker on its branch `perf/playback-profiles`). Also done: G-0.4 (nightly benchmark, `.github/workflows/bench.yml`; it runs on the default branch, so
-nightly checks start once `dev` is merged to `main`). Not started: G-4.3 (shared sends), G-4.4 (adaptive oversampling), G-6.x.
+| Performance regressions | Nightly offline benchmark (presets, effects, export) against committed baselines, Chromium and Firefox; runs from `main` | `.github/workflows/bench.yml`, `bench/perf.mjs`, `bench/compare.mjs` |
 
 ## Open
 
-- **Listening.** No one has listened systematically yet. Use the factory bank listening pack (all
-  hybrid presets at XenStudio's default level) and flag loudness jumps, clicks and harsh chords.
-- **Physical devices.** Desktop Safari, iPhone Safari and Android Chrome are untested. iPhone Safari
-  is the main AudioWorklet risk.
+- **Listening pass, including an iPhone.** No one has listened systematically yet, so the factory bank
+  is verified by measurement only. Audition every factory preset in XenStudio's instrument panel (and
+  a few dense projects) on a desktop and on an iPhone, and flag loudness jumps, clicks, harsh chords,
+  and the 2× rack drive (more aliasing above 16 kHz than 4×, D-053). There is no listening pack yet.
+- **Physical devices.** Desktop Safari, iPhone Safari and Android Chrome are untested. iPhone Safari is
+  the main AudioWorklet risk.
 - **Small sound issues.** PM patches with feedback can carry a few per cent DC (PM Brass, Growl).
 - **Conversion losses** (reported by `toHybrid`, none in the factory presets): a third subtractive
   oscillator that is neither a sub-octave nor a detuned copy, FM operator bias, FM fixed-Hz index
   tracking during glides.
-- **Reference-laptop results (2026-12-14, `bench/results/laptop-check-2026-12-14.json`).** Live
-  ceiling per-node: 192 light voices (1 229 OVE), against 32–64 in the audit's session on the same
-  machine, so live capacity varies a lot between sessions: calibrate, don't fix a constant. Voice
-  pool: also 192 — the ≥ 2× live gain did not appear (offline it still costs 0.63–0.75× per voice),
-  so it stays opt-in and charged like per-node voices. Probe: 192 and 128 against 192 (one step
-  low once); a first run read 3 because the clock had not started, now fixed. Drive 2×/4× ratio
-  0.545, consistent with the 8 OVE charge. Rerun with `bench/laptop-check.mjs`.
-- **XenStudio.** Its branch `perf/xensound-audit` (on `perf/chunked-export`) pins XenSound `dev`
-  `80d1687` and carries the audit's XenStudio work; XenStudio `main` still pins `38306bc` until it
-  merges. Its full browser suite passed in Chromium; Firefox and WebKit were not run.
-- **Listening:** the rack drive at 2× oversampling (more aliasing than 4× above 16 kHz).
-- **Owner review** of D-037 to D-055.
+- **Export equivalence.** XenStudio's chunked export intermittently differed from upfront export by
+  one note (up to 11 561 LSB; reproduced 10 times in about 45 runs under load on 2026-12-14, never
+  since). The likely cause, a voice whose processor was not ready when the render resumed, is fixed
+  and now an error if it recurs (D-058); XenStudio's export test repeats the dry export four times.
+  XenStudio's CI runs unit tests and the build only: its browser suite runs locally
+  (`node apps/workstation/tests/browser.mjs`).
+- **Owner review** of D-037 to D-060.
+- **Not started, and parked by scope:** shared send buses (G-4.3), adaptive oversampling (G-4.4),
+  SIMD (G-5.2), the SharedArrayBuffer control ring (G-5.3), the Worker offline renderer and freezing
+  (G-6.x), the transport window cap (G-3.2, XenCore), the real-device matrix and 10 000-event
+  regression projects (G-7.x).
 
 ## Using XenSound from an app
 
@@ -74,9 +76,10 @@ nightly checks start once `dev` is merged to `main`). Not started: G-4.3 (shared
 3. Import only `index.mjs`, `instruments.mjs`, `synthesis.mjs`, `offline.mjs`, `analysis.mjs`.
 4. One engine per page: `createXenAudioEngine({onError})`, `prepare()` in a user gesture, one voice
    group per sound source (`live`, `preview`, `transport`, …) so each can stop its own sound.
-5. Exports and measurements: `renderOffline()`; for songs, `createOfflineRender().render({window})`
-   (chunked scheduling, O(notes)).
-6. Before Play: `projectCostTimeline(events, null, {budget, mixer})` predicts the peak and where the
+5. Seek-restoring voices: one `prepareTempoTable({t, b})` per run, passed as `timing.beats`.
+6. Exports and measurements: `renderOffline()`; for songs, `createOfflineRender().render({window})`
+   (chunked scheduling, O(notes)). A custom suspend loop must `await engine.processorsReady()` before
+   every resume.
+7. Before Play: `projectCostTimeline(events, null, {budget, mixer})` predicts the peak and where the
    budget would be exceeded. Over budget, the engine stops by default; `overloadPolicy` opts in to
-   reported admission instead. `calibrateDevice()` (from a user gesture) measures the device's live
-   capacity and stores it.
+   reported admission instead, and the app must show what `onOverload` reports.

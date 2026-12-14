@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0 — unreleased: performance audit and readiness Stage 1
+## 0.3.0 — 2026-12-14: performance audit and readiness Stage 1
 
 ### Performance audit (2026-12-13)
 
