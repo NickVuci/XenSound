@@ -51,8 +51,9 @@ Also done: G-1.3, G-1.4, G-1.5, G-1.6 (correctness), G-3.1 (overload policies). 
 - **Conversion losses** (reported by `toHybrid`, none in the factory presets): a third subtractive
   oscillator that is neither a sub-octave nor a detuned copy, FM operator bias, FM fixed-Hz index
   tracking during glides.
-- **Reference-laptop checks.** `calibrateDevice` vs the bench `ceiling` (G-0.5 asks for ±25%), and a
-  rerun of `bench/fx-cost.mjs` to confirm the 2×/4× drive ratio (measured only on a Linux container).
+- **Reference-laptop checks.** Run `bench/laptop-check.mjs` (installed Chrome, idle machine): probe vs
+  the ceiling routine (G-0.5, ±25%), voice pool vs per-node ceiling (G-5.1, ≥ 2×), drive 2×/4× ratio
+  (G-4.5, 0.57 assumed). The probe takes about 7 s; the audit asked for < 6 s.
 - **XenStudio.** Its branch `perf/xensound-audit` (on `perf/chunked-export`) pins XenSound `dev`
   `80d1687` and carries the audit's XenStudio work; XenStudio `main` still pins `38306bc` until it
   merges. Its full browser suite passed in Chromium; Firefox and WebKit were not run.

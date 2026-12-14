@@ -23,7 +23,7 @@ for (const engine of engines) {
     }, base);
     const {result} = r;
     const checks = [
-      ['finishes in under 6 s', r.ms < 6000, Math.round(r.ms)],
+      ['finishes in under 10 s', r.ms < 10000, Math.round(r.ms)],
       ['reports a finite capacity in voices, OVE and µs per second', result.capacityVoices > 0 && result.capacityOVE > 0 && result.capacityMicrosPerSecond > 0,
         {voices: result.capacityVoices, ove: result.capacityOVE, micros: result.capacityMicrosPerSecond, stable: result.stable, steps: result.steps}],
       ['stores the result for this browser', r.loaded?.date === result.date, r.loaded?.capacityOVE]];

@@ -72,6 +72,13 @@ From the 2026-12-13 audio performance audit (`docs/audit-2026-12-13`, branch `au
   reads it back. Run it from a user gesture. Headless Chromium on a Linux container: 4.2 s,
   128 voices = 819 OVE stable, 256 behind (clock 0.82). Whether it matches the bench ceiling within
   ±25% is to be checked on the reference laptop. The budget does not use it yet (G-3.3 profiles).
+  Revised after a same-session comparison with the audit's ceiling routine: Chrome updates its
+  underrun counter about once a second, so 0.4 s steps missed underruns and the probe read 4× high.
+  The probe now ramps on the audio clock, then holds levels for 1.2 s each, stepping down by halves
+  and trying 1.5× the verified level once. Container: 96 voices vs the routine's 128 (0.75), in
+  about 7.2 s (the audit asked for < 6 s).
+- `bench/laptop-check.mjs`: the reference-machine checks in one run (probe vs ceiling routine, voice
+  pool vs per-node ceiling, drive 2×/4× cost ratio), written to `bench/results/laptop-check-<date>.json`.
 - **Overload policies** (G-3.1). `createXenAudioEngine({overloadPolicy, onOverload})` and
   `setOverloadPolicy()`. `'stop'` stays the default (D-013): a window over budget is rejected whole.
   Opt-in `'admit-and-report'` admits the window's voices in onset order while they fit (effects
