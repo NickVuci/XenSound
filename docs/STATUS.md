@@ -55,10 +55,13 @@ Last updated 2026-12-14 (0.3.0). This page is the current truth. The B.05 record
 - **Conversion losses** (reported by `toHybrid`, none in the factory presets): a third subtractive
   oscillator that is neither a sub-octave nor a detuned copy, FM operator bias, FM fixed-Hz index
   tracking during glides.
-- **Export equivalence.** XenStudio's chunked export intermittently differed from upfront export by
-  one note (up to 11 561 LSB; reproduced 10 times in about 45 runs under load on 2026-12-14, never
-  since). The likely cause, a voice whose processor was not ready when the render resumed, is fixed
-  and now an error if it recurs (D-058); XenStudio's export test repeats the dry export four times.
+- **Known issue: chunked export is intermittently wrong.** On XenStudio's Tidal Prism fixture a
+  chunked render sometimes differs from the upfront render by one note, from its onset to the end of
+  its release (121 to 11 561 LSB; about 1 in 4 to 1 in 10 renders under load). The chunked render is
+  the one that differs. Waiting for processors before each resume (D-058) did not fix it: it recurred
+  on 2026-12-14 with no late-voice error. Cause unknown; effects sections and the mixer are ruled out
+  (none are built in the failing case). XenStudio exports upfront until it is fixed (correct, but slow
+  on dense songs). XenSound's own chunked-render tests pass, on lighter songs.
   XenStudio's CI runs unit tests and the build only: its browser suite runs locally
   (`node apps/workstation/tests/browser.mjs`).
 - **Owner review** of D-037 to D-060.

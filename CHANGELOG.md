@@ -151,6 +151,10 @@ From the 2026-12-13 audio performance audit (`docs/audit-2026-12-13`, branch `au
 - **Docs** (1.5): the engine README documents every API added since 0.2.0 (cost, overload policies,
   load meter, calibration, profiles, tempo tables, offline rendering); decisions D-058 to D-060.
 
+**Known issue.** Chunked rendering (`render({window})`, `renderOffline({scheduleWindow})`) can
+intermittently render one note differently from an upfront render on dense songs; D-058 did not fix
+it. XenStudio exports upfront until it is found. See `docs/STATUS.md`.
+
 **Upgrading apps from 0.2.0.** Defaults stay the defaults (512 OVE, `'stop'`, interactive latency),
 but some sounds and costs change:
 
