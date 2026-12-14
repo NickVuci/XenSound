@@ -154,6 +154,11 @@ From the 2026-12-13 audio performance audit (`docs/audit-2026-12-13`, branch `au
 - **A late voice in an offline render is an error** (1.1). A hybrid voice whose processor starts after
   its onset frame in an offline render reports `… started N ms after its onset in an offline render`
   through `onError` (so `render()` rejects) instead of playing the note late.
+- **The voice limit follows the overload policy** (1.3). Under `'admit-and-report'` and
+  `'steal-releases'`, a window that would exceed `maxVoices` now admits voices in onset order up to the
+  limit (stealing releasing voices first under `'steal-releases'`) and reports the rest, instead of
+  rejecting the whole window. Report entries gain `limit` (`'budget'` or `'voices'`) and `maxVoices`;
+  `neededOVE` is null for windows that are not charged OVE. `'stop'` is unchanged.
 
 ## 0.2.0 — 2026-12-12: foundation hardening
 

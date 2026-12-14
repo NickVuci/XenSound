@@ -611,15 +611,18 @@ export function createXenAudioEngine({
       ...Array.from(instrumentEvents, normalizeInstrumentEvent)];
     const now = context.currentTime;
     const live = events.filter(event => event.release > now);
-    if (live.length + voices.size > maxVoices)
+    // Over the voice limit (maxVoices) or the OVE budget, 'stop' rejects the window; the opt-in
+    // policies admit what fits and report the rest (G-3.1; the voice limit too since Stage 1, 1.3).
+    const overCapacity = live.length + voices.size > maxVoices;
+    if (overCapacity && overloadPolicy === 'stop')
       throw new RangeError('Audio voice capacity exceeded (' + maxVoices + ').');
-    let admitted = live;
+    let admitted = live, needs = null, required = null;
     const skipped = new Set();
     if (instrumentEvents.length || ove.racks || ove.mixer || direct) {
       // Shared inserts not built yet (effect racks) are charged once each. An engine's insertCost
       // returns a number (one insert per instance) or {cost, key} (or a list of them), the identity
       // insert() will use, so a voice routed to a second destination is charged its own rack (G-1.3).
-      const needs = live.map(event => {
+      needs = live.map(event => {
         const name = event.definition && event.definition.engine !== 'basic-oscillator' ? event.definition.engine : null;
         const engine = name ? findEngine(name) : null;
         let inserts = [];
@@ -636,12 +639,13 @@ export function createXenAudioEngine({
         newVoices += voice;
         for (const {key, cost} of inserts) if (!charged.has(key)) { charged.add(key); newRacks += cost; }
       }
-      const required = usedBudget() + newVoices + newRacks;
-      if (required > budget) {
-        if (overloadPolicy === 'stop') throw budgetError(required, {voices: newVoices, racks: newRacks});
-        admitted = admitWithinBudget(needs, now, required);
-        for (const event of live) if (!admitted.includes(event)) skipped.add(event);
-      }
+      required = usedBudget() + newVoices + newRacks;
+      if (required > budget && overloadPolicy === 'stop') throw budgetError(required, {voices: newVoices, racks: newRacks});
+    }
+    if (overCapacity || (required !== null && required > budget)) {
+      // Windows of oscillator voices alone, with no racks or mixer, are not charged OVE (as before).
+      admitted = admitWithinLimits(needs ?? live.map(event => ({event, voice: 0, inserts: []})), now, required);
+      for (const event of live) if (!admitted.includes(event)) skipped.add(event);
     }
     const tokens = [], created = [];
     try {
@@ -677,11 +681,11 @@ export function createXenAudioEngine({
   function commitEngines() { for (const engine of registeredEngines()) { try { engine.commit?.(); } catch (error) { onError(error); } } }
 
   // ---- Overload policies (audit G-3.1) -------------------------------------------------------
-  // 'stop' (default, D-013): a window over budget is rejected whole. 'admit-and-report': its voices
-  // are admitted one by one in onset order while they fit; the rest are skipped. 'steal-releases':
-  // before skipping a voice, the oldest voices already in their release are ended (60 ms fade) to make
-  // room. Nothing is removed silently: every skipped or stolen voice is reported (onOverload,
-  // getOverloadReport) with its id, time and the OVE involved.
+  // 'stop' (default, D-013): a window over budget or over the voice limit is rejected whole.
+  // 'admit-and-report': its voices are admitted one by one in onset order while they fit both; the rest
+  // are skipped. 'steal-releases': before skipping a voice, the oldest voices already in their release
+  // are ended (60 ms fade) to make room. Nothing is removed silently: every skipped or stolen voice is
+  // reported (onOverload, getOverloadReport) with its id, time, which limit it met and the OVE involved.
   const POLICIES = ['stop', 'admit-and-report', 'steal-releases'];
   const REPORT_LIMIT = 10000;
   let overloadPolicy = 'stop';
@@ -705,14 +709,17 @@ export function createXenAudioEngine({
     }
     return list.sort((a, b) => a[0] - b[0]).map(x => x[1]);
   }
-  function admitWithinBudget(needs, now, required) {
+  // `required` is the window's OVE (null when the window is not charged: oscillator voices alone).
+  function admitWithinLimits(needs, now, required) {
     const admitted = [], charged = new Set();
-    let window = 0;
+    let window = 0, count = 0;
     const steal = overloadPolicy === 'steal-releases' ? releasingVoices(now) : [];
+    const overBudget = cost => required !== null && usedBudget() + window + cost > budget;
+    const overVoices = () => voices.size + count + 1 > maxVoices;
     for (const {event, voice, inserts} of [...needs].sort((a, b) => a.event.onset - b.event.onset)) {
       let cost = voice;
       for (const {key, cost: c} of inserts) if (!charged.has(key)) cost += c;
-      while (usedBudget() + window + cost > budget && steal.length) {
+      while ((overBudget(cost) || overVoices()) && steal.length) {
         const victim = steal.shift(), freed = victim.cost ?? 1;
         // Its cost is released now; the 60 ms fade finishes inside the next scheduling window.
         removeVoice(victim);
@@ -720,12 +727,14 @@ export function createXenAudioEngine({
         reportOverload({kind: 'stolen', voiceId: victim.voiceId ?? null, at: now, onset: victim.startedAt, freedOVE: freed,
           forVoiceId: event.voiceId, policy: overloadPolicy});
       }
-      if (usedBudget() + window + cost > budget) {
-        reportOverload({kind: 'skipped', voiceId: event.voiceId, at: now, onset: event.onset, neededOVE: round(usedBudget() + window + cost),
-          budget, windowRequiredOVE: round(required), policy: overloadPolicy});
+      if (overBudget(cost) || overVoices()) {
+        reportOverload({kind: 'skipped', voiceId: event.voiceId, at: now, onset: event.onset, limit: overBudget(cost) ? 'budget' : 'voices',
+          neededOVE: required === null ? null : round(usedBudget() + window + cost), budget, windowRequiredOVE: required === null ? null : round(required),
+          maxVoices, policy: overloadPolicy});
         continue;
       }
       window += cost;
+      count++;
       for (const {key} of inserts) charged.add(key);
       admitted.push(event);
     }

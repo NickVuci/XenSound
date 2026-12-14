@@ -359,3 +359,42 @@ test("'steal-releases' ends the oldest releasing voices first, reports them, and
   assert.equal(f.audio.getStatus().budgetUsed, 3 * VOICE_COST);
   assert.deepEqual(f.audio.getStatus().overload, {policy: 'steal-releases', skipped: 1, stolen: 2});
 });
+
+// ---- Stage 1, 1.3: the voice limit follows the overload policy ---------------------------------
+test("over maxVoices, 'stop' still rejects the whole window", async () => {
+  const f = fixture({engine: {maxVoices: 3}}); await f.audio.prepare();
+  const dry = make('d', {});
+  assert.throws(() => f.audio.scheduleInstrumentVoices([1, 2, 3, 4].map(i => ev('v' + i, dry)), {groupId: 't'}), /voice capacity exceeded \(3\)/);
+  assert.equal(f.audio.getStatus().activeVoices, 0);
+});
+
+test("over maxVoices, 'admit-and-report' admits up to the limit and reports the rest as limit 'voices'", async () => {
+  const reports = [];
+  const f = fixture({engine: {maxVoices: 3, overloadPolicy: 'admit-and-report', onOverload: r => reports.push(r)}});
+  await f.audio.prepare();
+  const dry = make('d', {});
+  const tokens = f.audio.scheduleInstrumentVoices([1, 2, 3, 4, 5].map(i => ev('v' + i, dry, {onsetAudioSeconds: 11 + i / 10})), {groupId: 't'});
+  assert.equal(tokens.length, 5);
+  assert.deepEqual(tokens.filter(t => t.skipped).map(t => t.voiceId), ['v4', 'v5'], 'the latest onsets are skipped');
+  assert.equal(f.audio.getStatus().activeVoices, 3);
+  assert.deepEqual(reports.map(r => [r.kind, r.voiceId, r.limit, r.maxVoices]), [['skipped', 'v4', 'voices', 3], ['skipped', 'v5', 'voices', 3]]);
+  // Oscillator (Hz) voices alone are not charged OVE but count toward the limit too.
+  const hz = f.audio.scheduleVoiceWindow([{voiceId: 'hz', frequencyHz: 440, onsetAudioSeconds: 11, releaseAudioSeconds: 12, gain: 0.1}], [], {groupId: 't'});
+  assert.deepEqual(hz.map(t => [t.voiceId, !!t.skipped]), [['hz', true]]);
+  assert.equal(reports.at(-1).limit, 'voices');
+  assert.equal(reports.at(-1).neededOVE, null);
+});
+
+test("over maxVoices, 'steal-releases' ends releasing voices to make room before skipping", async () => {
+  const reports = [];
+  const f = fixture({engine: {maxVoices: 3, overloadPolicy: 'steal-releases', onOverload: r => reports.push(r)}});
+  await f.audio.prepare();
+  const dry = make('d', {});
+  f.audio.scheduleInstrumentVoices([ev('old', dry, {onsetAudioSeconds: 10, releaseAudioSeconds: 10.2}),
+    ev('held1', dry, {onsetAudioSeconds: 10, releaseAudioSeconds: 20}), ev('held2', dry, {onsetAudioSeconds: 10, releaseAudioSeconds: 20})], {groupId: 't'});
+  f.ctx.currentTime = 10.5;
+  const tokens = f.audio.scheduleInstrumentVoices([ev('n1', dry), ev('n2', dry)], {groupId: 't'});
+  assert.deepEqual(reports.map(r => [r.kind, r.voiceId, r.limit ?? null]), [['stolen', 'old', null], ['skipped', 'n2', 'voices']]);
+  assert.deepEqual(tokens.filter(t => t.skipped).map(t => t.voiceId), ['n2']);
+  assert.equal(f.audio.getStatus().activeVoices, 3);
+});
