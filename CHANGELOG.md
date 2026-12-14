@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased: performance audit, Phases 0–2 (XenSound tasks)
+## 0.3.0 — unreleased: performance audit and readiness Stage 1
+
+### Performance audit (2026-12-13)
 
 From the 2026-12-13 audio performance audit (`docs/audit-2026-12-13`, branch `audit/performance-2026-12-13`).
 
@@ -79,11 +81,11 @@ From the 2026-12-13 audio performance audit (`docs/audit-2026-12-13`, branch `au
   about 7.2 s (the audit asked for < 6 s).
 - Reference laptop (i7-14650HX, Chrome 158, 2026-12-14, `bench/results/laptop-check-2026-12-14.json`):
   the audit's ceiling routine held 192 light voices (1 229 OVE) per-node, against 32–64 in the audit's
-  session; the voice pool also held 192 (not the ≥ 2× G-5.1 asked for); the probe read 192 and 128
+  session; the probe read 192 and 128
   (and 3 in a first run whose audio clock had not started: the probe now waits for the clock); drive
   2×/4× ratio 0.545 (8 OVE charged is within 5%).
-- `bench/laptop-check.mjs`: the reference-machine checks in one run (probe vs ceiling routine, voice
-  pool vs per-node ceiling, drive 2×/4× cost ratio), written to `bench/results/laptop-check-<date>.json`.
+- `bench/laptop-check.mjs`: the reference-machine checks in one run (probe vs ceiling routine, drive
+  2×/4× cost ratio), written to `bench/results/laptop-check-<date>.json`.
 - **Overload policies** (G-3.1). `createXenAudioEngine({overloadPolicy, onOverload})` and
   `setOverloadPolicy()`. `'stop'` stays the default (D-013): a window over budget is rejected whole.
   Opt-in `'admit-and-report'` admits the window's voices in onset order while they fit (effects
@@ -101,18 +103,6 @@ From the 2026-12-13 audio performance audit (`docs/audit-2026-12-13`, branch `au
   1 024-knot clock). The kernel reads the shared table offset by the voice's onset; synced delays read
   only the knots the voice covers. Inline clocks still work. In Chrome a shared table sounds like the
   same knots inline (4.8 × 10⁻⁷, tempo-synced LFO and delay on a ramp).
-- **Voice pool** (G-5.1, opt-in). `createXenAudioEngine({voicePool: true})` runs scheduled hybrid
-  voices without expression in one `xs-hybrid-pool` worklet node per destination instead of one
-  AudioWorkletNode (plus a lifetime source and gain) per voice. The kernel and the frequency law are
-  unchanged; start, release and stop are sample frames, the shell's 60 ms fade and cancellation are
-  messages, and ended voices are reported back so their cost is released. Each scheduling call's voices
-  reach a pool through its constructor (exact offline, where port messages can arrive late); live
-  pools then take later voices by message. Held live voices, voices with expression, and
-  `voicePool: false` (the default for this release) keep the per-node path. Chrome: pool = per-node
-  within 1.1 × 10⁻⁵ (upfront, chunked, cancelled mid-song); offline cost per voice 0.63× (`xss.init`),
-  0.66× (`xss.lead-saw`), 0.75× (`xs.pm-keys`); live in a headless Linux container, 256 voices
-  stable vs 128–192 per-node (1.3–2×). Voices are charged the same OVE on both paths for now.
-  `calibrateDevice({voicePool})` probes either path.
 - **Playback profiles** (G-3.3). `PLAYBACK_PROFILES`, `profileSettings(id, calibration)` and
   `applyProfile(engine, settings)` (synthesis.mjs): Standard (the defaults, unchanged), Balanced (75% of
   the calibrated capacity, `balanced` latency), Maximum fidelity (60%, `playback` latency), Low latency
@@ -121,17 +111,13 @@ From the 2026-12-13 audio performance audit (`docs/audit-2026-12-13`, branch `au
   buffering and the overload policy, never synthesis (adaptive oversampling, G-4.4, is not built). The
   engine gains `setBudget(ove)`, `setLatencyHint(hint)` (replaces the context at the next `prepare()`;
   refused while voices sound), a `latencyHint` option, and passes `{latencyHint}` to `createContext`.
-- **Browser CI fixed; the voice pool is live-only.** Since the first audit merge, Firefox and WebKit
-  CI failed: three new suites called `OfflineAudioContext.suspend()`, which Firefox lacks (they now
-  skip what needs it, saying so), and pooled voices could not be cancelled during an offline render,
-  because the main thread's messages to the pool arrive late there (WebKit, and Chromium too without
-  further suspends). `voicePool: true` now pools in live contexts only; `voicePool: 'always'` also pools
-  offline (tests and benchmarks; cancellation offline is not reliable). Cancellation is checked live.
+- **Browser CI fixed.** Since the first audit merge, Firefox and WebKit CI failed: three new suites
+  called `OfflineAudioContext.suspend()`, which Firefox lacks; they now skip what needs it, saying so.
 - **Performance benchmark in CI** (G-0.4). `bench/perf.mjs` measures every factory preset (16 voices ×
-  1 s), the effects stages, the voice pool's cost ratio and a 500-note chunked export, all relative to
+  1 s), the effects stages and a 500-note chunked export, all relative to
   one oscillator voice in the same session. `bench/compare.mjs` fails on a preset > 25% more expensive
-  than its baseline in two full runs, presets > 10% more expensive on average, or an effects stage or
-  the pool > 25% worse. Baselines (`bench/baselines/<browser>.json`) are the median of three runs on
+  than its baseline in two full runs, presets > 10% more expensive on average, or an effects stage
+  > 25% worse. Baselines (`bench/baselines/<browser>.json`) are the median of three runs on
   GitHub's runners: on one machine a single run read up to 1.33× high for a few presets on identical
   code, against a median-of-3 baseline at most 1.08×. `.github/workflows/bench.yml` runs nightly and on
   demand in Chromium and Firefox and keeps the results as artifacts; `mode=baseline` (or a push to a
@@ -159,6 +145,30 @@ From the 2026-12-13 audio performance audit (`docs/audit-2026-12-13`, branch `au
   limit (stealing releasing voices first under `'steal-releases'`) and reports the rest, instead of
   rejecting the whole window. Report entries gain `limit` (`'budget'` or `'voices'`) and `maxVoices`;
   `neededOVE` is null for windows that are not charged OVE. `'stop'` is unchanged.
+- **The voice pool is removed** (owner, 2026-12-14). It was built (G-5.1, opt-in) and measured: same
+  sound, about two thirds of the CPU per voice offline, but no live gain on the reference laptop (192
+  voices either way), where live capacity is what limits playback. D-056 is withdrawn.
+- **Docs** (1.5): the engine README documents every API added since 0.2.0 (cost, overload policies,
+  load meter, calibration, profiles, tempo tables, offline rendering); decisions D-058 to D-060.
+
+**Upgrading apps from 0.2.0.** Defaults stay the defaults (512 OVE, `'stop'`, interactive latency),
+but some sounds and costs change:
+
+- Effects racks are charged their measured cost (drive 8, chorus 5, delay 5, reverb 4 + 19 OVE per
+  second) and identical delay/reverb settings share one section, so a project with effects can be
+  admitted or rejected at a different point than before: check it with `projectCostTimeline` before Play.
+- The rack drive oversamples 2× instead of 4× (more aliasing above 16 kHz, D-053). Tempo-synced
+  delays follow the tempo map, so their echoes glide on tempo ramps. Pause and seek cut effect tails,
+  as Stop already did.
+- Budget errors name the shares (`… (voices …, racks …, mixer …).`); `needs N OVE` is unchanged.
+- Offline exports with their own suspend loop must `await engine.processorsReady()` before every
+  `resume()` and before `startRendering()`; a voice that starts late in an offline render is now an
+  error. `createOfflineRender().render({window})` and `renderOffline({scheduleWindow})` do this for you.
+- Apps that offer `'admit-and-report'` or `'steal-releases'` must show `onOverload` /
+  `getOverloadReport()` to the user.
+- Engine authors: `insertCost` may return `{cost, key}` (or a list); `insert` also receives `at`,
+  `group` and `revision`; optional hooks `prepareTempo`, `releaseTempo`, `settle`, `voiceEnd`
+  and `insertSections`; `resources.onCancel`, `resources.forget`; `registeredEngines()`.
 
 ## 0.2.0 — 2026-12-12: foundation hardening
 

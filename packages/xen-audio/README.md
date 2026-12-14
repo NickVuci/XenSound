@@ -148,31 +148,100 @@ const held = audio.startInstrumentVoice(220, brass);   // release() plays the in
   modulators) and `seed`. The batch is validated (parameters, curves, capacity and cost) before any
   node is created. Voices above the Nyquist limit return a silent token. Call
   `prepareInstruments(instances)` first: it loads the worklet, wavetables and samples.
-- Cost is counted in OVE (one basic oscillator voice = 1); `budget` (default 512) is preflighted and
-  rejects rather than steals, for scheduled and held voices alike (held voices report a budget
-  error through `onError`). `getStatus()` reports `budget` and `budgetUsed`.
-- Beat clocks for seek-restoring voices (`timing.beats`): pass one shared table per run from
-  `await prepareTempoTable({t, b})` (with `timing.until`) instead of a copy per voice. The same knots
-  give the same table, so preparing it on every Play costs nothing; tables no voice uses are deleted
-  from the audio thread once four newer ones exist (their handles stay usable: voices then carry their
-  own knots).
-- Offline renders that schedule while suspended (chunked export) must `await engine.processorsReady()`
-  before each `resume()`: processors are built asynchronously and the render outruns real time.
-  `createOfflineRender().render({window})` does this itself. A voice that starts after its onset in an
-  offline render is reported through `onError`.
-- `voicePool: true` (opt-in) runs scheduled hybrid voices in one worklet node per destination in live
-  contexts: same sound, about two thirds of the CPU per voice (measured offline with `'always'`).
-- Over budget, the default `overloadPolicy: 'stop'` rejects the whole window. Opt-in
-  `'admit-and-report'` and `'steal-releases'` keep playing and report every skipped or stolen voice
-  (`onOverload`, `getOverloadReport()`, `getStatus().overload`); nothing is removed silently.
-- `projectCostTimeline(events, instruments, {lookahead, budget, mixer})` (synthesis.mjs) predicts,
-  before Play, the OVE a run will hold: voices from their scheduling (onset − lookahead) to the end of
-  their sound, effects sections once each under the engine's own keys, plus the mixer. It returns the
-  peak, the first moment above `budget` (`over`), and the effects racks' share of each. It is an upper
-  bound of what the engine holds (tests/render-cost-timeline.mjs).
+- Cost (OVE), admission over budget, effects sections and device limits: see
+  [Cost, overload and device limits](#cost-overload-and-device-limits). Shared beat clocks and offline
+  exports: see [Tempo tables](#tempo-tables) and [Offline rendering](#offline-rendering).
 - Instances from `instantiate()` are frozen and validated once; a mutable instance object is
   revalidated on every use, so editing it after first use cannot bypass validation.
 - `setHeadroomGain(0..1]` scales the protector input; default 1 leaves the output unchanged.
+
+## Cost, overload and device limits
+
+Cost is counted in **OVE** (one basic oscillator voice = 1). The engine admits work per scheduling
+window: the window's voices plus any effects sections they need that are not built yet.
+
+- `budget` (default 512 OVE) and `maxVoices` (default 512) are checked before any node is created.
+  `getStatus()` reports `budget`, `budgetUsed`, `budgetBreakdown` (`{voices, racks, mixer}`),
+  `activeVoices`, `maxVoices`, `overload`, `load` and `latencyHint`. A budget error names
+  the shares (`… (voices 190.3, racks 337.1, mixer 24).`) and carries `error.budgetBreakdown`.
+- `reserveAudioCost(cost, owner = 'mixer')` reserves cost outside voices (`owner` `'mixer'` or
+  `'racks'`) and returns a release function.
+- **Effects sections.** A hybrid patch's effects are an instance section (drive, chorus, trim) per
+  instrument instance and destination, and a shared section (delay, reverb) per settings and
+  destination, shared across instances. Costs (`FX_COST`, measured): drive 8, chorus 5, delay 5,
+  reverb 4 + 19 per second of impulse. A section retires after its tail, earlier once its output has
+  been silent (below −120 dBFS), and at once (60 ms fade) when `cancelGroup` / `cancelRevision` cancel
+  every voice that used it.
+- **Overload policies.** `overloadPolicy` (option, `setOverloadPolicy`, `getOverloadPolicy`):
+  `'stop'` (default) rejects a window over the budget or the voice limit. `'admit-and-report'` admits
+  its voices in onset order while they fit; `'steal-releases'` first ends the oldest voices already in
+  their release (60 ms fade). Skipped events still return a token (`{voiceId, skipped: true, silent:
+  true}`) so a transport keeps going. Every skipped or stolen voice is reported to `onOverload(entry)`
+  and kept for `getOverloadReport()` (up to 10 000 entries; `clearOverloadReport()`); counts are in
+  `getStatus().overload`. Entries: `{kind: 'skipped', voiceId, at, onset, limit: 'budget' | 'voices',
+  neededOVE, budget, windowRequiredOVE, maxVoices, policy}` (`neededOVE` null for windows not charged
+  OVE) or `{kind: 'stolen', voiceId, at, onset, freedOVE, forVoiceId, policy}`. Apps must show them:
+  nothing is removed silently.
+- **Prediction before Play.** `projectCostTimeline(events, instruments, {lookahead, budget, mixer})`
+  (synthesis.mjs) returns the OVE a run will hold: voices from their scheduling (onset − lookahead) to
+  the end of their sound, effects sections once each under the engine's own keys, plus the mixer. It
+  returns the peak, the first moment above `budget` (`over`), and the racks' share of each. It is an
+  upper bound of what the engine holds (`tests/render-cost-timeline.mjs`).
+- **Live load meter.** `getStatus().load` = `{supported, underrunsPerMinute, clockRatio, seconds}`,
+  sampled every 500 ms in live contexts: underruns over the last minute from
+  `AudioContext.playbackStats` (null where the browser has none) and audio seconds per wall second over
+  the last 2 s.
+- **Device calibration.** `calibrateDevice(options)` (synthesis.mjs, from a user gesture) measures how
+  many light voices this device plays live without dropouts, on a muted context, in about 5–11 s.
+  The result (`{capacityVoices, capacityOVE, capacityMicrosPerSecond, stable, steps, …}`) is stored per
+  browser under `CALIBRATION_KEY`; `loadCalibration()` reads it back. It is measured, not applied: only
+  calibrated profiles use it. On the reference laptop repeated probes read 128–192 voices, so treat a
+  single calibration as approximate.
+- **Playback profiles.** `PLAYBACK_PROFILES` (`standard`, `balanced`, `max-fidelity`, `low-latency`,
+  `mobile`, `offline`), `profileSettings(id, calibration)` → `{profile, budget, latencyHint,
+  overloadPolicy, calibrated, note}`, and `applyProfile(engine, settings)`. Profiles change the budget
+  (a fraction of the calibrated capacity, 512 OVE without one), the latency hint and the overload
+  policy, never synthesis. `setBudget(ove)` applies at once; `setLatencyHint(hint)` (also an option,
+  `getLatencyHint()`) is refused while voices sound and replaces the context at the next `prepare()`.
+
+## Tempo tables
+
+Voices that restore their state on a seek carry a beat clock (`timing.beats`). Pass one shared table
+per run: `const table = await engine.prepareTempoTable({t, b})` (project seconds, strictly increasing;
+beats, nondecreasing; at most 65 536 knots), then `timing: {age, projectSeconds, beats: table, until}`.
+A table is named by its content, so preparing the same tempo map on every Play costs nothing. Tables
+no voice uses are deleted from the audio thread once four newer ones exist; a handle stays usable
+afterwards (and before it is prepared in a new context): its voices then carry the knots they can
+reach, which sound the same.
+
+## Offline rendering
+
+All in `offline.mjs`. Renders go through the whole engine, output stage included, and are aligned to
+the audio clock (the limiter's delay is removed).
+
+- `renderOffline({seconds, schedule, scheduleWindow, chunkSeconds, leadSeconds, sampleRate, channels,
+  engineOptions})` → `{channels, sampleRate, status}`. `schedule(engine)` schedules everything before
+  rendering; `scheduleWindow(fromSeconds, toSeconds, engine)` schedules a song a window at a time
+  (needed for dense songs: cost grows with the number of notes instead of notes × song length).
+- `createOfflineRender({seconds, sampleRate, channels, engineOptions, clock})` → `{engine, context,
+  render({window, chunkSeconds = 1, leadSeconds = 0.25})}` when the caller needs the engine between
+  calls. `eventsInWindow(events, from, to, {sorted})` picks a window's events.
+- Chunked renders wait for the audio processors of each window's voices before resuming
+  (`engine.processorsReady()`): processors are built asynchronously and the render runs far faster
+  than real time. An app with its own loop on an `OfflineAudioContext` must do the same before every
+  `resume()` and before `startRendering()`:
+
+  ```js
+  ctx.suspend(t).then(async () => {
+    engine.scheduleInstrumentVoices(eventsInWindow(events, t + 0.25, t + 1.25), {groupId: 'export'});
+    await engine.processorsReady();   // resolves false after its timeout where a browser never answers
+    armNextSuspend();
+    await ctx.resume();
+  });
+  ```
+
+  A voice that still starts after its onset in an offline render is reported through `onError`, so
+  the render fails instead of writing a late note.
 
 The synthesis layer also holds spectra S1–S7 with frozen tuning derivations (D-010), Sethares
 dissonance curves (D-014), expression lanes and modulators (D-030), and a mixer with buses, sends

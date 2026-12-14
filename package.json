@@ -1,6 +1,6 @@
 {
   "name": "@nickvuci/xensound",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Web Audio voices, instruments, synthesis, modulation and mixing.",
   "license": "MIT",
