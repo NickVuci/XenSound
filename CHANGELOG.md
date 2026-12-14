@@ -121,6 +121,15 @@ From the 2026-12-13 audio performance audit (`docs/audit-2026-12-13`, branch `au
   buffering and the overload policy, never synthesis (adaptive oversampling, G-4.4, is not built). The
   engine gains `setBudget(ove)`, `setLatencyHint(hint)` (replaces the context at the next `prepare()`;
   refused while voices sound), a `latencyHint` option, and passes `{latencyHint}` to `createContext`.
+- **Performance benchmark in CI** (G-0.4). `bench/perf.mjs` measures every factory preset (16 voices ×
+  1 s), the effects stages, the voice pool's cost ratio and a 500-note chunked export, all relative to
+  one oscillator voice in the same session. `bench/compare.mjs` fails on a preset > 25% more expensive
+  than its baseline in two full runs, presets > 10% more expensive on average, or an effects stage or
+  the pool > 25% worse. Baselines (`bench/baselines/<browser>.json`) are the median of three runs on
+  GitHub's runners: on one machine a single run read up to 1.33× high for a few presets on identical
+  code, against a median-of-3 baseline at most 1.08×. `.github/workflows/bench.yml` runs nightly and on
+  demand in Chromium and Firefox and keeps the results as artifacts; `mode=baseline` (or a push to a
+  `bench/**` branch) writes a new baseline.
 
 ## 0.2.0 — 2026-12-12: foundation hardening
 
