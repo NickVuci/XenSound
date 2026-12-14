@@ -18,6 +18,7 @@ Last updated 2026-12-13 (`dev`, after the performance audit's Phases 0–4 XenSo
 | Offline rendering (`renderOffline`) | Verified | `render-limiter.mjs` §7 |
 | Portable single-file pages (`file://`, worklets via data URL) | Verified | `lab.mjs`, `studio.mjs` portable runs |
 | CI | Unit tests on every push; all browser suites in Chromium, Firefox and WebKit | `.github/workflows/verify.yml` |
+| Performance regressions | Nightly offline benchmark (presets, effects, voice pool, export) against committed baselines, Chromium and Firefox | `.github/workflows/bench.yml`, `bench/perf.mjs`, `bench/compare.mjs` |
 | Cost accounting (OVE by owner: voices, effects sections, mixer; O(1); breakdown in errors) | Verified | `budget-racks.test.mjs`, `lifecycle.test.mjs` |
 | Cost prediction before Play (`projectCostTimeline`) | Verified: never below the engine at any scheduling window; Tidal Prism 1 651 events predicted 554.48 OVE, engine rejected at 554.48 | `render-cost-timeline.mjs`, `cost-timeline.test.mjs`; XenStudio `cost-forecast-browser.mjs` |
 | Effects sections (instance + shared, IR cache, release on cancel, silence bypass, synced delays on the tempo map) | Verified | `render-racks.mjs`, `render-chunked.mjs`, `budget-racks.test.mjs` |
@@ -38,8 +39,8 @@ The audit is on branch `audit/performance-2026-12-13` (`docs/audit-2026-12-13/`)
 | 4 | Cull muted tracks, share the tempo table | G-2.2, G-2.3 | Done: `prepareTempoTable` (23.2 KB → 1.0 KB per voice); XenStudio sends one table per run and culls muted tracks, on `perf/xensound-audit`. |
 | 5 | Centralized polyphonic worklet, then decide on WASM SIMD | G-5.1, G-5.2 | G-5.1 done, opt-in (`voicePool: true`): same sound within 1.1e-5, offline 0.63–0.75× per voice, live 1.3–2× in a container but **1× on the reference laptop** (192 = 192). Stays opt-in; the live bottleneck there is not per-node overhead. G-5.2 (SIMD) only if a bench shows kernel time is what limits. |
 
-Also done: G-1.3, G-1.4, G-1.5, G-1.6 (correctness), G-3.1 (overload policies). Also done: G-3.3 (profiles; XenStudio picker on its branch `perf/playback-profiles`). Not started: G-0.4
-(benchmarks in CI), G-4.3 (shared sends), G-4.4 (adaptive oversampling), G-6.x.
+Also done: G-1.3, G-1.4, G-1.5, G-1.6 (correctness), G-3.1 (overload policies). Also done: G-3.3 (profiles; XenStudio picker on its branch `perf/playback-profiles`). Also done: G-0.4 (nightly benchmark, `.github/workflows/bench.yml`; it runs on the default branch, so
+nightly checks start once `dev` is merged to `main`). Not started: G-4.3 (shared sends), G-4.4 (adaptive oversampling), G-6.x.
 
 ## Open
 

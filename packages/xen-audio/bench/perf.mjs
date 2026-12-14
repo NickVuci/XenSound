@@ -78,7 +78,7 @@ export async function runPerf({engine = engineName, only: ids = only, trials = 3
         for (const id of ['xss.init', 'xs.pm-keys']) {
           const p = X.HYBRID_PRESETS.find(x => x.presetId === id); if (!p) continue;
           const inst = editInstance(instantiate(p, {instanceId: 'q'}), NOFX);
-          const nodes = await engineMs(inst, 64, 2, false), pool = await engineMs(inst, 64, 2, true);
+          const nodes = await engineMs(inst, 64, 2, false), pool = await engineMs(inst, 64, 2, 'always');
           result.pool[id] = {ratio: +(pool / nodes).toFixed(3)};
         }
         // Chunked export: 500 notes, 8 at a time, of a light preset.
