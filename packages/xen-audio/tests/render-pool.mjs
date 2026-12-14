@@ -37,7 +37,7 @@ for (const engine of engines) {
           ...(k % 3 === 0 ? {busId: 'b' + (k % 2)} : {}),
           ...(glide ? {pitchCurve: [{offsetSeconds: 0, hz}, {offsetSeconds: len / 2, hz: hz * 1.5}, {offsetSeconds: len, hz: hz * 0.75}]} : {frequencyHz: hz})};
       }).sort((a, b) => a.onsetAudioSeconds - b.onsetAudioSeconds);
-      async function render(voicePool, {chunked = false, cancelAt = null} = {}) {
+      async function render(voicePool, {chunked = false, cancelAt = null, list = events} = {}) {
         const r = await createOfflineRender({seconds: 6, channels: 2, engineOptions: {outputLimiter: false, voicePool}});
         await r.engine.prepareInstruments(instances);
         const buses = {b0: r.context.createGain(), b1: r.context.createGain()};
@@ -45,13 +45,18 @@ for (const engine of engines) {
         r.engine.setVoiceRouter(id => buses[id]);
         if (cancelAt !== null) r.context.suspend(cancelAt).then(() => { r.engine.cancelGroup('g'); r.context.resume(); });
         const rendered = chunked
-          ? await r.render({window: (from, to, e) => { const list = eventsInWindow(events, from, to, {sorted: true}); if (list.length) e.scheduleInstrumentVoices(list, {groupId: 'g'}); }, chunkSeconds: 0.5})
-          : (r.engine.scheduleInstrumentVoices(events, {groupId: 'g'}), await r.render());
+          ? await r.render({window: (from, to, e) => { const part = eventsInWindow(list, from, to, {sorted: true}); if (part.length) e.scheduleInstrumentVoices(part, {groupId: 'g'}); }, chunkSeconds: 0.5})
+          : (r.engine.scheduleInstrumentVoices(list, {groupId: 'g'}), await r.render());
         await new Promise(ok => setTimeout(ok, 50));   // let the pools' last 'ended' messages arrive
         return {channels: rendered.channels, status: r.engine.getStatus()};
       }
       const compare = (a, b) => Math.max(maxDiff(a.channels[0], b.channels[0]), maxDiff(a.channels[1], b.channels[1]));
       const POOL = 'always';
+      // Notes without pitch glides first: everything but the frequency automation.
+      const still = events.filter(e => !e.pitchCurve);
+      const nodesS = await render(false, {list: still}), poolS = await render(POOL, {list: still});
+      check('pool = per-node voices, notes without glides (<= 1e-4)', compare(nodesS, poolS) <= 1e-4 && peak(nodesS.channels[0]) > 1e-3,
+        {notes: still.length, maxDiff: compare(nodesS, poolS)});
       const nodes = await render(false), pool = await render(POOL);
       check('pool = per-node voices, upfront (<= 1e-4)', compare(nodes, pool) <= 1e-4 && peak(nodes.channels[0]) > 1e-3,
         {maxDiff: compare(nodes, pool), peak: peak(nodes.channels[0])});
