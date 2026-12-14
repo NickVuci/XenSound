@@ -68,26 +68,6 @@ for (const engine of engines) {
       const nodesC = await render(false, {chunked: true}), poolC = await render(POOL, {chunked: true});
       check('pool = per-node voices with glides, chunked scheduling' + note, compare(nodesC, poolC) <= limit, {maxDiff: compare(nodesC, poolC)});
       check('pooled voices release their cost when they end', pool.status.budgetBreakdown.voices === 0, pool.status.budgetBreakdown);
-      // Cancellation needs messages delivered while the audio runs: offline renders deliver them late
-      // (why voicePool: true pools only live). Live: cancelled pooled voices stop and release their cost.
-      {
-        const {createXenAudioEngine} = await import(base + 'index.mjs');
-        const ctx = new AudioContext();
-        const audio = createXenAudioEngine({createContext: () => ctx, voicePool: true, outputLimiter: false});
-        await audio.prepare({retryResume: true}); audio.setMasterVolume(0);
-        await audio.prepareInstruments(instances);
-        const now = audio.currentTime();
-        audio.scheduleInstrumentVoices(Array.from({length: 24}, (_, k) => ({voiceId: 'l' + k, onsetAudioSeconds: now + 0.1 + 0.02 * k, releaseAudioSeconds: now + 30,
-          frequencyHz: 220 + k, dynamic: 0.01, instrument: instances[k % 3]})), {groupId: 'live'});
-        await new Promise(ok => setTimeout(ok, 400));
-        const before = audio.getStatus();
-        audio.cancelGroup('live');
-        await new Promise(ok => setTimeout(ok, 600));
-        const after = audio.getStatus();
-        check('live: cancelled pooled voices fade, end and release their cost', before.activeVoices === 24 && before.budgetBreakdown.voices > 0 &&
-          after.activeVoices === 0 && after.budgetBreakdown.voices === 0, {before: before.activeVoices, after: after.activeVoices, ove: after.budgetBreakdown.voices});
-        await audio.dispose();
-      }
       // Offline cost per voice-second: 64 held voices of one light and one heavy preset, 4 s.
       const cost = [];
       for (const id of ['xss.init', 'xss.lead-saw', 'xs.pm-keys']) {
@@ -109,6 +89,33 @@ for (const engine of engines) {
       check('offline cost per voice, pool vs per-node (measured)', true, cost);
       return out;
     }, base);
+    // Cancellation needs messages delivered while the audio runs: offline renders deliver them late
+    // (why voicePool: true pools only live). Live, after a click (WebKit starts audio only after a user
+    // gesture), cancelled pooled voices must stop and release their cost.
+    const live = async () => { await page.mouse.click(5, 5); return page.evaluate(async base => {
+      const X = await import(base + 'synthesis.mjs');
+      const {instantiate} = await import(base + 'instruments.mjs');
+      const {createXenAudioEngine} = await import(base + 'index.mjs');
+      const instances = ['xss.init', 'xss.pad-warm', 'xs.pm-keys'].map((id, i) => instantiate(X.HYBRID_PRESETS.find(p => p.presetId === id), {instanceId: 'l' + i}));
+      const ctx = new AudioContext();
+      const audio = createXenAudioEngine({createContext: () => ctx, voicePool: true, outputLimiter: false});
+      try {
+        await audio.prepare({retryResume: true}); audio.setMasterVolume(0);
+        await audio.prepareInstruments(instances);
+        const now = audio.currentTime();
+        audio.scheduleInstrumentVoices(Array.from({length: 24}, (_, k) => ({voiceId: 'l' + k, onsetAudioSeconds: now + 0.1 + 0.02 * k, releaseAudioSeconds: now + 30,
+          frequencyHz: 220 + k, dynamic: 0.01, instrument: instances[k % 3]})), {groupId: 'live'});
+        await new Promise(ok => setTimeout(ok, 400));
+        const before = audio.getStatus();
+        audio.cancelGroup('live');
+        await new Promise(ok => setTimeout(ok, 600));
+        const after = audio.getStatus();
+        return {name: 'live: cancelled pooled voices fade, end and release their cost', ok: before.activeVoices === 24 && before.budgetBreakdown.voices > 0 &&
+          after.activeVoices === 0 && after.budgetBreakdown.voices === 0, value: {before: before.activeVoices, after: after.activeVoices, ove: after.budgetBreakdown.voices}};
+      } finally { await audio.dispose(); }
+    }, base); };
+    try { results.push(await live()); }
+    catch (error) { console.log('live check: ' + error.message.split('\n')[0] + '; retrying once'); results.push(await live()); }
     for (const r of results) { if (!r.ok) failed++; console.log((r.ok ? 'PASS ' : 'FAIL ') + engine + ' ' + r.name + ': ' + JSON.stringify(r.value)); }
   } finally { await browser.close(); }
 }
