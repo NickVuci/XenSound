@@ -74,7 +74,7 @@ for (const engine of engines) {
         const {createXenAudioEngine} = await import(base + 'index.mjs');
         const ctx = new AudioContext();
         const audio = createXenAudioEngine({createContext: () => ctx, voicePool: true, outputLimiter: false});
-        await audio.prepare(); audio.setMasterVolume(0);
+        await audio.prepare({retryResume: true}); audio.setMasterVolume(0);
         await audio.prepareInstruments(instances);
         const now = audio.currentTime();
         audio.scheduleInstrumentVoices(Array.from({length: 24}, (_, k) => ({voiceId: 'l' + k, onsetAudioSeconds: now + 0.1 + 0.02 * k, releaseAudioSeconds: now + 30,
