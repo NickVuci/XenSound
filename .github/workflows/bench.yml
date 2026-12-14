@@ -70,3 +70,28 @@ jobs:
           name: perf-${{ matrix.browser }}-${{ env.MODE }}
           path: bench-out/
           if-no-files-found: warn
+
+  # Baseline mode: commit the new baselines to the branch that ran (bench/** or a manual run), so they
+  # can be reviewed and merged like any change. Only this job may write.
+  commit-baseline:
+    needs: perf
+    if: github.event_name == 'push' || inputs.mode == 'baseline'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: perf-*-baseline
+          path: artifacts
+      - name: Commit baselines
+        run: |
+          mkdir -p packages/xen-audio/bench/baselines
+          for b in chromium firefox; do cp artifacts/perf-$b-baseline/baseline-$b.json packages/xen-audio/bench/baselines/$b.json; done
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add packages/xen-audio/bench/baselines
+          git diff --cached --quiet && exit 0
+          git commit -m "Performance baselines from run ${{ github.run_id }} (median of three runs) [skip ci]"
+          git push
