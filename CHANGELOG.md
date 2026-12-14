@@ -77,6 +77,11 @@ From the 2026-12-13 audio performance audit (`docs/audit-2026-12-13`, branch `au
   The probe now ramps on the audio clock, then holds levels for 1.2 s each, stepping down by halves
   and trying 1.5× the verified level once. Container: 96 voices vs the routine's 128 (0.75), in
   about 7.2 s (the audit asked for < 6 s).
+- Reference laptop (i7-14650HX, Chrome 158, 2026-12-14, `bench/results/laptop-check-2026-12-14.json`):
+  the audit's ceiling routine held 192 light voices (1 229 OVE) per-node, against 32–64 in the audit's
+  session; the voice pool also held 192 (not the ≥ 2× G-5.1 asked for); the probe read 192 and 128
+  (and 3 in a first run whose audio clock had not started: the probe now waits for the clock); drive
+  2×/4× ratio 0.545 (8 OVE charged is within 5%).
 - `bench/laptop-check.mjs`: the reference-machine checks in one run (probe vs ceiling routine, voice
   pool vs per-node ceiling, drive 2×/4× cost ratio), written to `bench/results/laptop-check-<date>.json`.
 - **Overload policies** (G-3.1). `createXenAudioEngine({overloadPolicy, onOverload})` and

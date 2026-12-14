@@ -61,6 +61,12 @@ export async function calibrateDevice({createContext = () => new (globalThis.Aud
     await audio.prepare({retryResume: true});
     audio.setMasterVolume(0);
     await audio.prepareInstruments([instrument]);
+    // The audio clock can stand still for a moment after resume while the device starts (the first
+    // reference-laptop run measured a clock ratio of 0 and read 3 voices). Wait until it runs.
+    for (let i = 0, t0 = audio.currentTime(); i < 40; i++) {
+      await sleep(50);
+      if (audio.currentTime() - t0 > 0.1) break;
+    }
     const stats = () => { try { const s = (context.raw ?? context).playbackStats; return Number.isFinite(s?.underrunEvents) ? s.underrunEvents : null; } catch { return null; } };
     const level = n => {
       if (n > tokens.length) {

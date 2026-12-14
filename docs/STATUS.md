@@ -36,7 +36,7 @@ The audit is on branch `audit/performance-2026-12-13` (`docs/audit-2026-12-13/`)
 | 2 | Instrument the budget | G-0.1, G-0.2, G-0.3, G-0.5 | XenSound done. XenStudio's warning before Play (G-0.3) is on `perf/xensound-audit`. The calibration settings UI in XenStudio (G-0.5) is not started. |
 | 3 | Fix effects racks | G-2.1, G-4.1, G-4.2, G-2.4, G-1.2 | Done (plus G-4.5, a 2× rack drive charged 8 OVE). G-4.2 helps quiet and sparse material; loud reverbs reach their modelled tail first. |
 | 4 | Cull muted tracks, share the tempo table | G-2.2, G-2.3 | Done: `prepareTempoTable` (23.2 KB → 1.0 KB per voice); XenStudio sends one table per run and culls muted tracks, on `perf/xensound-audit`. |
-| 5 | Centralized polyphonic worklet, then decide on WASM SIMD | G-5.1, G-5.2 | G-5.1 done, opt-in (`voicePool: true`): same sound within 1.1e-5, offline 0.63–0.75× per voice, live 1.3–2× more voices in a container. To decide: the ≥ 2× live check on the reference laptop, making it the default, charging pooled voices less, then G-5.2 (SIMD) by bench. |
+| 5 | Centralized polyphonic worklet, then decide on WASM SIMD | G-5.1, G-5.2 | G-5.1 done, opt-in (`voicePool: true`): same sound within 1.1e-5, offline 0.63–0.75× per voice, live 1.3–2× in a container but **1× on the reference laptop** (192 = 192). Stays opt-in; the live bottleneck there is not per-node overhead. G-5.2 (SIMD) only if a bench shows kernel time is what limits. |
 
 Also done: G-1.3, G-1.4, G-1.5, G-1.6 (correctness), G-3.1 (overload policies). Not started: G-0.4
 (benchmarks in CI), G-3.3 (profiles), G-4.3 (shared sends), G-4.4 (adaptive oversampling), G-6.x.
@@ -51,9 +51,13 @@ Also done: G-1.3, G-1.4, G-1.5, G-1.6 (correctness), G-3.1 (overload policies). 
 - **Conversion losses** (reported by `toHybrid`, none in the factory presets): a third subtractive
   oscillator that is neither a sub-octave nor a detuned copy, FM operator bias, FM fixed-Hz index
   tracking during glides.
-- **Reference-laptop checks.** Run `bench/laptop-check.mjs` (installed Chrome, idle machine): probe vs
-  the ceiling routine (G-0.5, ±25%), voice pool vs per-node ceiling (G-5.1, ≥ 2×), drive 2×/4× ratio
-  (G-4.5, 0.57 assumed). The probe takes about 7 s; the audit asked for < 6 s.
+- **Reference-laptop results (2026-12-14, `bench/results/laptop-check-2026-12-14.json`).** Live
+  ceiling per-node: 192 light voices (1 229 OVE), against 32–64 in the audit's session on the same
+  machine, so live capacity varies a lot between sessions: calibrate, don't fix a constant. Voice
+  pool: also 192 — the ≥ 2× live gain did not appear (offline it still costs 0.63–0.75× per voice),
+  so it stays opt-in and charged like per-node voices. Probe: 192 and 128 against 192 (one step
+  low once); a first run read 3 because the clock had not started, now fixed. Drive 2×/4× ratio
+  0.545, consistent with the 8 OVE charge. Rerun with `bench/laptop-check.mjs`.
 - **XenStudio.** Its branch `perf/xensound-audit` (on `perf/chunked-export`) pins XenSound `dev`
   `80d1687` and carries the audit's XenStudio work; XenStudio `main` still pins `38306bc` until it
   merges. Its full browser suite passed in Chromium; Firefox and WebKit were not run.
