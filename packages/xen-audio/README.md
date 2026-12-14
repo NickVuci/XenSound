@@ -153,8 +153,8 @@ const held = audio.startInstrumentVoice(220, brass);   // release() plays the in
   error through `onError`). `getStatus()` reports `budget` and `budgetUsed`.
 - Beat clocks for seek-restoring voices (`timing.beats`): pass one shared table per run from
   `await prepareTempoTable({t, b})` (with `timing.until`) instead of a copy per voice.
-- `voicePool: true` (opt-in) runs scheduled hybrid voices in one worklet node per destination: same
-  sound, about two thirds of the CPU per voice offline.
+- `voicePool: true` (opt-in) runs scheduled hybrid voices in one worklet node per destination in live
+  contexts: same sound, about two thirds of the CPU per voice (measured offline with `'always'`).
 - Over budget, the default `overloadPolicy: 'stop'` rejects the whole window. Opt-in
   `'admit-and-report'` and `'steal-releases'` keep playing and report every skipped or stolen voice
   (`onOverload`, `getOverloadReport()`, `getStatus().overload`); nothing is removed silently.

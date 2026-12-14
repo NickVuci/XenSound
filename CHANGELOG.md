@@ -121,6 +121,12 @@ From the 2026-12-13 audio performance audit (`docs/audit-2026-12-13`, branch `au
   buffering and the overload policy, never synthesis (adaptive oversampling, G-4.4, is not built). The
   engine gains `setBudget(ove)`, `setLatencyHint(hint)` (replaces the context at the next `prepare()`;
   refused while voices sound), a `latencyHint` option, and passes `{latencyHint}` to `createContext`.
+- **Browser CI fixed; the voice pool is live-only.** Since the first audit merge, Firefox and WebKit
+  CI failed: three new suites called `OfflineAudioContext.suspend()`, which Firefox lacks (they now
+  skip what needs it, saying so), and pooled voices could not be cancelled during an offline render,
+  because the main thread's messages to the pool arrive late there (WebKit, and Chromium too without
+  further suspends). `voicePool: true` now pools in live contexts only; `voicePool: 'always'` also pools
+  offline (tests and benchmarks; cancellation offline is not reliable). Cancellation is checked live.
 
 ## 0.2.0 — 2026-12-12: foundation hardening
 

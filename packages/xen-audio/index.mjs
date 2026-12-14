@@ -68,6 +68,7 @@ export function createXenAudioEngine({
   // Opt-in admission when a window exceeds the budget (G-3.1): 'stop' (default), 'admit-and-report', 'steal-releases'.
   overloadPolicy: initialPolicy = 'stop', onOverload = () => {},
   // Opt-in (G-5.1): scheduled hybrid voices without expression run in one pool node per destination.
+  // true: live contexts; 'always': offline renders too (see createInstrumentVoice).
   voicePool = false
 } = {}) {
   const limiterOptions = checkLimiterOptions(outputLimiter);
@@ -799,7 +800,10 @@ export function createXenAudioEngine({
       try { destination = inputForVoice(destination); }
       catch (error) { insert?.release(); throw error; }
     }
-    if (voicePool && registered.pool && !expression && release !== null) {
+    // voicePool: true pools in live contexts only; 'always' also offline (tests, benchmarks): offline
+    // renders in some browsers (WebKit) deliver main-thread messages to the pool only after the
+    // render, so cancelling pooled voices mid-render is reliable offline only in Chromium.
+    if ((voicePool === 'always' || (voicePool && !context.whenFinished)) && registered.pool && !expression && release !== null) {
       // Pooled voice (G-5.1): the engine's pool node for this destination plays it; no per-voice nodes.
       let voice = null;
       const ended = () => {

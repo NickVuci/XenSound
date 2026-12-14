@@ -74,6 +74,8 @@ async function run(engine) {
         // its modelled tail, and the output is unchanged within 1e-6. A delay's gaps between echoes
         // are not taken for silence.
         const {setSilenceBypass} = await import(base + 'xensound/hybrid/fx.mjs');
+        if (typeof OfflineAudioContext.prototype.suspend !== 'function') check('silence bypass (skipped: this browser has no OfflineAudioContext.suspend to observe a render midway)', true, null);
+        else {
         async function idle(values, dynamic, probe) {
           const out = {};
           for (const bypass of [true, false]) {
@@ -103,6 +105,7 @@ async function run(engine) {
         const echo = await idle({'fx.delay.mix': 0.5, 'fx.delay.sync': 'off', 'fx.delay.time': 0.9, 'fx.delay.feedback': 0.5}, 0.05, 1.6);
         check('silence bypass: gaps between delay echoes are not silence (output unchanged, section kept)',
           echo.maxDiff <= 1e-6 && echo.racksWith > 0 && echo.peak > 1e-3, echo);
+        }
       }
       {
         // Shared tempo table (G-2.3): voices that reference one table sound the same as voices that

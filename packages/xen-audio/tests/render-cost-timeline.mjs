@@ -30,6 +30,8 @@ async function run(engine) {
     page.setDefaultTimeout(0);
     const base = await servePackage(page);
     return await page.evaluate(async base => {
+      if (typeof OfflineAudioContext.prototype.suspend !== 'function')
+        return [{name: 'skipped: this browser has no OfflineAudioContext.suspend to schedule like the transport', ok: true, value: null}];
       const {createXenAudioEngine} = await import(base + 'index.mjs');
       const {offlineAdapter} = await import(base + 'offline.mjs');
       const X = await import(base + 'synthesis.mjs');

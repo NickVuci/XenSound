@@ -1,7 +1,7 @@
 // Voice pool (audit 2026-12-13, G-5.1) in a real browser. The same notes through per-node voices and
-// through the pool (createXenAudioEngine({voicePool: true})) must sound the same: every hybrid source
+// through the pool (createXenAudioEngine({voicePool: 'always'}), which pools offline too) must sound the same: every hybrid source
 // type, mono and stereo patches, pitch glides, effects sections and buses, upfront and chunked
-// scheduling, and cancellation (the shell's 60 ms fade). Then budget accounting returns to 0, and
+// scheduling. Cancellation (the shell's 60 ms fade) is checked live. Budget accounting returns to 0, and
 // offline cost per voice is measured for both paths.
 // Browsers: XEN_BROWSERS (default chromium); PLAYWRIGHT_CHANNEL=chrome; PLAYWRIGHT_MODULE shim.
 import {pathToFileURL} from 'node:url';
@@ -11,7 +11,8 @@ const engines = (process.env.XEN_BROWSERS ?? 'chromium').split(',').map(s => s.t
 let failed = 0;
 for (const engine of engines) {
   const channel = engine === 'chromium' ? process.env.PLAYWRIGHT_CHANNEL : undefined;
-  const browser = await playwright[engine].launch({headless: true, ...(channel ? {channel} : {})});
+  const browser = await playwright[engine].launch({headless: true, ...(channel ? {channel} : {}),
+    ...(engine === 'chromium' ? {args: ['--autoplay-policy=no-user-gesture-required']} : {})});
   try {
     const page = await browser.newPage();
     page.setDefaultTimeout(0);
@@ -42,31 +43,48 @@ for (const engine of engines) {
         const buses = {b0: r.context.createGain(), b1: r.context.createGain()};
         for (const b of Object.values(buses)) b.connect(r.engine.getMixInput().node);
         r.engine.setVoiceRouter(id => buses[id]);
-        let status = null;
         if (cancelAt !== null) r.context.suspend(cancelAt).then(() => { r.engine.cancelGroup('g'); r.context.resume(); });
-        r.context.suspend(5.9).then(() => { status = r.engine.getStatus(); r.context.resume(); });
         const rendered = chunked
           ? await r.render({window: (from, to, e) => { const list = eventsInWindow(events, from, to, {sorted: true}); if (list.length) e.scheduleInstrumentVoices(list, {groupId: 'g'}); }, chunkSeconds: 0.5})
           : (r.engine.scheduleInstrumentVoices(events, {groupId: 'g'}), await r.render());
-        return {channels: rendered.channels, status};
+        await new Promise(ok => setTimeout(ok, 50));   // let the pools' last 'ended' messages arrive
+        return {channels: rendered.channels, status: r.engine.getStatus()};
       }
       const compare = (a, b) => Math.max(maxDiff(a.channels[0], b.channels[0]), maxDiff(a.channels[1], b.channels[1]));
-      const nodes = await render(false), pool = await render(true);
+      const POOL = 'always';
+      const nodes = await render(false), pool = await render(POOL);
       check('pool = per-node voices, upfront (<= 1e-4)', compare(nodes, pool) <= 1e-4 && peak(nodes.channels[0]) > 1e-3,
         {maxDiff: compare(nodes, pool), peak: peak(nodes.channels[0])});
-      const nodesC = await render(false, {chunked: true}), poolC = await render(true, {chunked: true});
+      const nodesC = await render(false, {chunked: true}), poolC = await render(POOL, {chunked: true});
       check('pool = per-node voices, chunked scheduling (<= 1e-4)', compare(nodesC, poolC) <= 1e-4, {maxDiff: compare(nodesC, poolC)});
-      const nodesX = await render(false, {cancelAt: 1.5}), poolX = await render(true, {cancelAt: 1.5});
-      check('pool = per-node voices with cancelGroup mid-song (fade and kill, <= 1e-4)', compare(nodesX, poolX) <= 1e-4, {maxDiff: compare(nodesX, poolX)});
-      check('pooled voices release their cost when they end', pool.status.budgetBreakdown.voices === 0 && poolX.status.budgetBreakdown.voices === 0,
-        {pool: pool.status.budgetBreakdown, cancelled: poolX.status.budgetBreakdown});
+      check('pooled voices release their cost when they end', pool.status.budgetBreakdown.voices === 0, pool.status.budgetBreakdown);
+      // Cancellation needs messages delivered while the audio runs: offline renders deliver them late
+      // (why voicePool: true pools only live). Live: cancelled pooled voices stop and release their cost.
+      {
+        const {createXenAudioEngine} = await import(base + 'index.mjs');
+        const ctx = new AudioContext();
+        const audio = createXenAudioEngine({createContext: () => ctx, voicePool: true, outputLimiter: false});
+        await audio.prepare(); audio.setMasterVolume(0);
+        await audio.prepareInstruments(instances);
+        const now = audio.currentTime();
+        audio.scheduleInstrumentVoices(Array.from({length: 24}, (_, k) => ({voiceId: 'l' + k, onsetAudioSeconds: now + 0.1 + 0.02 * k, releaseAudioSeconds: now + 30,
+          frequencyHz: 220 + k, dynamic: 0.01, instrument: instances[k % 3]})), {groupId: 'live'});
+        await new Promise(ok => setTimeout(ok, 400));
+        const before = audio.getStatus();
+        audio.cancelGroup('live');
+        await new Promise(ok => setTimeout(ok, 600));
+        const after = audio.getStatus();
+        check('live: cancelled pooled voices fade, end and release their cost', before.activeVoices === 24 && before.budgetBreakdown.voices > 0 &&
+          after.activeVoices === 0 && after.budgetBreakdown.voices === 0, {before: before.activeVoices, after: after.activeVoices, ove: after.budgetBreakdown.voices});
+        await audio.dispose();
+      }
       // Offline cost per voice-second: 64 held voices of one light and one heavy preset, 4 s.
       const cost = [];
       for (const id of ['xss.init', 'xss.lead-saw', 'xs.pm-keys']) {
         const p = X.HYBRID_PRESETS.find(x => x.presetId === id); if (!p) continue;
         const inst = instantiate(p, {instanceId: 'c'});
         const time = async (voicePool, n) => {
-          const r = await createOfflineRender({seconds: 4, channels: 2, engineOptions: {outputLimiter: false, voicePool}});
+          const r = await createOfflineRender({seconds: 4, channels: 2, engineOptions: {outputLimiter: false, voicePool: voicePool && POOL}});
           await r.engine.prepareInstruments([inst]);
           if (n) r.engine.scheduleInstrumentVoices(Array.from({length: n}, (_, k) => ({voiceId: 'c' + k, onsetAudioSeconds: 0, releaseAudioSeconds: 3.9,
             frequencyHz: 110 * 2 ** ((k % 24) / 12), dynamic: 0.01, instrument: inst})), {groupId: 'c'});
