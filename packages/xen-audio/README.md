@@ -152,7 +152,14 @@ const held = audio.startInstrumentVoice(220, brass);   // release() plays the in
   rejects rather than steals, for scheduled and held voices alike (held voices report a budget
   error through `onError`). `getStatus()` reports `budget` and `budgetUsed`.
 - Beat clocks for seek-restoring voices (`timing.beats`): pass one shared table per run from
-  `await prepareTempoTable({t, b})` (with `timing.until`) instead of a copy per voice.
+  `await prepareTempoTable({t, b})` (with `timing.until`) instead of a copy per voice. The same knots
+  give the same table, so preparing it on every Play costs nothing; tables no voice uses are deleted
+  from the audio thread once four newer ones exist (their handles stay usable: voices then carry their
+  own knots).
+- Offline renders that schedule while suspended (chunked export) must `await engine.processorsReady()`
+  before each `resume()`: processors are built asynchronously and the render outruns real time.
+  `createOfflineRender().render({window})` does this itself. A voice that starts after its onset in an
+  offline render is reported through `onError`.
 - `voicePool: true` (opt-in) runs scheduled hybrid voices in one worklet node per destination in live
   contexts: same sound, about two thirds of the CPU per voice (measured offline with `'always'`).
 - Over budget, the default `overloadPolicy: 'stop'` rejects the whole window. Opt-in
