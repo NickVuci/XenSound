@@ -6,29 +6,23 @@
   "license": "MIT",
   "type": "module",
   "exports": {
-    ".": "./index.mjs",
-    "./engine": "./packages/xen-audio/index.mjs",
-    "./instruments": "./packages/xen-audio/instruments.mjs",
-    "./synthesis": "./packages/xen-audio/synthesis.mjs",
-    "./offline": "./packages/xen-audio/offline.mjs",
-    "./analysis": "./packages/xen-audio/analysis.mjs",
-    "./project": "./packages/xen-audio/project.mjs"
+    ".": "./src/index.mjs",
+    "./engine": "./src/engine.mjs",
+    "./instruments": "./src/instruments.mjs",
+    "./synthesis": "./src/synthesis.mjs",
+    "./offline": "./src/offline.mjs",
+    "./analysis": "./src/analysis.mjs",
+    "./project": "./src/project.mjs"
   },
   "scripts": {
-    "build:lab": "node packages/xen-audio/scripts/build-lab.mjs",
+    "build:lab": "node scripts/build-lab.mjs",
     "build:site": "node scripts/build-site.mjs",
-    "test": "node --test tests/*.test.mjs && npm --prefix packages/xen-audio test",
-    "test:render": "node scripts/browser-tests.mjs",
+    "test": "node --test tests/*.test.mjs",
     "test:browser": "node scripts/browser-tests.mjs",
-    "test:nightly": "node --test packages/xen-audio/tests/*.nightly.mjs && node scripts/browser-tests.mjs --nightly"
+    "test:nightly": "node --test tests/*.nightly.mjs && node scripts/browser-tests.mjs --nightly"
   },
   "files": [
-    "index.mjs",
-    "packages",
-    "!packages/xen-audio/tests",
-    "!packages/xen-audio/bench",
-    "!packages/xen-audio/lab",
-    "!packages/xen-audio/scripts"
+    "src"
   ],
   "peerDependencies": {
     "xencore": "^0.1.0"
@@ -36,7 +30,7 @@
   "devDependencies": {
     "esbuild": "0.21.5",
     "playwright": "1.63.0",
-    "xencore": "git+https://github.com/NickVuci/XenCore.git#6bc5a69a1c46d80406c177f53dc7cf09cc5b707e"
+    "xencore": "github:NickVuci/XenCore#v0.1.1"
   },
   "engines": {
     "node": ">=22"

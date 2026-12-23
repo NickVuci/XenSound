@@ -12,18 +12,19 @@ One entry point, `project`, plays a XenCore project and renders it to WAV, and t
 instrument is. Nothing else here may depend on it.
 
 Elsewhere: tuning maths, notes, rhythm, playback position and the project file are in
-[XenCore](https://github.com/NickVuci/XenCore); the piano roll and the app around it are in
-[XenStudio](https://github.com/NickVuci/XenStudio).
+[XenCore](https://github.com/NickVuci/XenCore), the piano roll is in [XenRoll](https://github.com/NickVuci/XenRoll),
+and the app around it is in [XenStudio](https://github.com/NickVuci/XenStudio).
 
 ## What it may import
 
 Only XenCore, as the package `xencore`. It is a peer dependency, so an app and XenSound share one copy; the
-version tests run with is pinned under `devDependencies`. Never XenStudio, a lesson or any other app, and no
-other npm package at run time.
+version tests run with is pinned under `devDependencies`. Never XenRoll, XenStudio, a lesson or any other app,
+and no other npm package at run time.
 
 ## Rules
 
-- **The six entry points are the API** (`index`, `instruments`, `synthesis`, `offline`, `analysis`, `project`).
+- **The six entry points are the API** (`engine`, `instruments`, `synthesis`, `offline`, `analysis`, `project`):
+  one file each in `src/`, with its parts in the folder of the same name.
   `tests/api-surface.json` freezes what they export. Changing it is a deliberate API change: say so in
   the changelog.
 - **Sound never changes by accident.** Don't widen a tolerance, regenerate a calibration or drop a check
@@ -31,6 +32,8 @@ other npm package at run time.
   [docs/DECISIONS.md](docs/DECISIONS.md).
 - **Every frequency plays as given.** No rounding to a scale, a MIDI note or twelve equal steps.
 - **No feature without an app that needs it** ([docs/STATUS.md](docs/STATUS.md), Scope).
+- **`docs/` says what is true now.** Update the page that covers your change. What you did and how you tested it
+  goes in the pull request, not in a new file.
 
 ## Test
 

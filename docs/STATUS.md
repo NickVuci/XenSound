@@ -1,6 +1,6 @@
 # XenSound status
 
-Last updated 2026-12-23 (0.4.0). This page is the current truth. The B.05 records in
+Last updated 2026-12-23 (0.4.1). This page is the current truth. The B.05 records in
 [history](history/README.md) describe how the engine was built; the performance audit is on branch
 `audit/performance-2026-12-13` (`docs/audit-2026-12-13/`).
 
@@ -76,7 +76,7 @@ Last updated 2026-12-23 (0.4.0). This page is the current truth. The B.05 record
 
 ## Using XenSound from an app
 
-1. Import `synthesis.mjs` once (it registers the hybrid engine). Instruments come from its factory
+1. Import `@nickvuci/xensound/synthesis` once (it registers the hybrid engine). Instruments come from its factory
    bank (`HYBRID_BANK`, `bankEntry(id)`) or the reference sine (`instruments.mjs`).
 2. Install it and XenCore by version tag (`git+https://github.com/NickVuci/XenSound.git#v0.4.0`). The app must
    have one copy of XenCore, which npm checks: it is XenSound's peer dependency.

@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased: 0.4.0
+## 0.4.1
+
+- **Shorter folders** (D-064). The library is in `src/`: one file per entry point, with its parts in the folder of
+  the same name. `lab/`, `bench/`, `scripts/` and `tests/` are at the top. The names that apps import, what they
+  export and every sound are the same. The engine's guide is [docs/ENGINE.md](docs/ENGINE.md).
+- XenCore is pinned by its version tag, v0.1.1, instead of a commit.
+
+## 0.4.0 — 2026-12-23
 
 - **XenSound plays XenCore projects** (D-062). A sixth entry point, `@nickvuci/xensound/project`, has what
   XenStudio kept for itself: `soundPlayback` for XenCore's transport, `renderSong` for WAV files,

@@ -6,7 +6,7 @@ definitions, one synthesis engine (hybrid: wavetable, additive, PM and sample so
 modulation matrix and effects) plus a plain oscillator for reference tones, the factory bank,
 modulation, mixing, the output stage and offline rendering. Pitch is always physical frequency in Hz on
 the audio clock, so any tuning works. Frequency limits, exact spectral maths and the project file come from
-[XenCore](https://github.com/NickVuci/XenCore). Status: [docs/STATUS.md](docs/STATUS.md).
+[XenCore](https://github.com/NickVuci/XenCore). Where it stands: [docs/STATUS.md](docs/STATUS.md).
 
 - **Hear it:** the [XenSound Lab](https://nickvuci.github.io/XenSound/) and the
   [Spectral Studio](https://nickvuci.github.io/XenSound/studio.html).
@@ -20,14 +20,17 @@ the audio clock, so any tuning works. Frequency limits, exact spectral maths and
 An app imports XenSound through these six entry points and nothing else. Their exports are frozen by
 `tests/api-surface.json`; every other file is internal and can change.
 
-| Entry point | Package export | What it gives you |
+| Import | File | What it gives you |
 |---|---|---|
-| `packages/xen-audio/index.mjs` | `@nickvuci/xensound/engine` (also the top level of `.`) | `createXenAudioEngine`: voices, groups, scheduling, Stop, clock, output stage, cost budget and overload policies, load meter, shared tempo tables |
-| `packages/xen-audio/instruments.mjs` | `./instruments` | definitions, presets, `instantiate`, validation |
-| `packages/xen-audio/synthesis.mjs` | `./synthesis` | the hybrid engine, its 114-patch factory bank, conversion of retired instruments, spectra, modulation, mixer, cost prediction (`projectCostTimeline`), device calibration, playback profiles |
-| `packages/xen-audio/offline.mjs` | `./offline` | `renderOffline` and `createOfflineRender` (chunked, for dense songs) for exports and measurements, `eventsInWindow` |
-| `packages/xen-audio/analysis.mjs` | `./analysis` | spectrum, frequency, loudness and true-peak measurement |
-| `packages/xen-audio/project.mjs` | `./project` | XenCore projects: `soundPlayback` for Play, `renderSong` for WAV, track levels, and the rules for a project's instruments. Not in the one-file library |
+| `@nickvuci/xensound/engine` | `src/engine.mjs` | `createXenAudioEngine`: voices, groups, scheduling, Stop, clock, output stage, cost budget and overload policies, load meter, shared tempo tables |
+| `…/instruments` | `src/instruments.mjs` | definitions, presets, `instantiate`, validation |
+| `…/synthesis` | `src/synthesis.mjs` | the hybrid engine, its 114-patch factory bank, conversion of retired instruments, spectra, modulation, mixer, cost prediction (`projectCostTimeline`), device calibration, playback profiles |
+| `…/offline` | `src/offline.mjs` | `renderOffline` and `createOfflineRender` (chunked, for dense songs) for exports and measurements, `eventsInWindow` |
+| `…/analysis` | `src/analysis.mjs` | spectrum, frequency, loudness and true-peak measurement |
+| `…/project` | `src/project.mjs` | XenCore projects: `soundPlayback` for Play, `renderSong` for WAV, track levels, and the rules for a project's instruments. Not in the one-file library |
+
+`@nickvuci/xensound` by itself is what the one-file library has: the engine at the top level, and the next four
+as `instruments`, `synthesis`, `offline` and `analysis`.
 
 Install a [version tag](https://github.com/NickVuci/XenSound/tags) of it and of XenCore as ordinary packages.
 Nothing has to be built:
@@ -68,9 +71,12 @@ await transport.play(realizePitchContourProject(doc.project));
 const wav = await renderSong(doc);           // the bytes of a stereo WAV file
 ```
 
-Engine reference: [packages/xen-audio/README.md](packages/xen-audio/README.md).
+Everything the engine can do: [docs/ENGINE.md](docs/ENGINE.md).
 
 ## Development
+
+`src/` has one file per entry point, with its parts in the folder of the same name. `lab/` has the two pages,
+and `tests/`, `bench/` and `scripts/` are what they say.
 
 Node.js 22 or newer. `npm ci`, then:
 

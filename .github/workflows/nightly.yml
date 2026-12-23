@@ -9,8 +9,8 @@ on:
     - cron: '47 3 * * *'
   workflow_dispatch:
   pull_request:
-    paths: ['.github/workflows/nightly.yml', 'packages/xen-audio/tests/*.nightly.mjs', 'packages/xen-audio/tests/render-long-export.mjs',
-      'packages/xen-audio/tests/render-forecast.mjs', 'packages/xen-audio/tests/fixtures/tidal-prism.mjs']
+    paths: ['.github/workflows/nightly.yml', 'tests/*.nightly.mjs', 'tests/render-long-export.mjs',
+      'tests/render-forecast.mjs', 'tests/fixtures/tidal-prism.mjs']
 permissions:
   contents: read
 concurrency:

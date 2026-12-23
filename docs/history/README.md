@@ -1,6 +1,6 @@
 # XenSound development record (B.05, XenCore era)
 
-**Historical.** These records were written while XenSound lived inside the XenCore monorepo, before the December 2026 split. Paths such as `apps/workstation`, `packages/xen-music`, `scripts/verify.mjs` and branch names refer to that repository, and some relative links point to XenCore documents that are not in this repository. Decisions D-001 to D-042 are here; later decisions continue in [../DECISIONS.md](../DECISIONS.md). Current state: [../STATUS.md](../STATUS.md).
+**Historical.** These records were written while XenSound lived inside the XenCore monorepo, before the December 2026 split. Paths such as `apps/workstation`, `packages/xen-music`, `scripts/verify.mjs` and branch names refer to that repository, `packages/xen-audio` is `src/` here (its `index.mjs`, `sound/` and `xensound/` are now `engine.mjs`, `instruments/` and `synthesis/`), and some relative links point to XenCore documents that are not in this repository. Decisions D-001 to D-042 are here; later decisions continue in [../DECISIONS.md](../DECISIONS.md). Current state: [../STATUS.md](../STATUS.md).
 
 XenSound extends `packages/xen-audio` with a tuning-independent instrument and synthesis framework.
 
@@ -27,7 +27,7 @@ XenSound extends `packages/xen-audio` with a tuning-independent instrument and s
 Re-run the baseline (needs Playwright with Chromium):
 
 ```
-node packages/xen-audio/bench/baseline.mjs --out docs/history/baseline-chromium.json
+node bench/baseline.mjs --out docs/history/baseline-chromium.json
 # or PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs node packages/xen-audio/bench/baseline.mjs
 ```
 

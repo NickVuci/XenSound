@@ -10,8 +10,7 @@ import {existsSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {resolve} from 'node:path';
 
-const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
-const pkg = resolve(root, 'packages/xen-audio');
+const root = resolve(fileURLToPath(new URL('../', import.meta.url)));
 const lab = resolve(root, 'dist/xensound-lab/index.html'), studio = resolve(root, 'dist/xensound-lab/studio.html');
 const library = resolve(root, 'dist/pages/lib/xensound.browser.js');
 const browsers = process.env.XEN_BROWSERS ?? 'chromium';
@@ -42,7 +41,7 @@ const failed = [];
 for (const [file, env, only] of suites) {
   if (only && !browsers.split(',').map(s => s.trim()).includes(only)) { console.log('\n=== ' + file + ' skipped (' + only + ' only)'); continue; }
   console.log('\n=== ' + file + ' [' + browsers + ']');
-  const r = spawnSync(process.execPath, ['tests/' + file], {cwd: pkg, stdio: 'inherit', env: {...process.env, XEN_BROWSERS: browsers, ...env}});
+  const r = spawnSync(process.execPath, ['tests/' + file], {cwd: root, stdio: 'inherit', env: {...process.env, XEN_BROWSERS: browsers, ...env}});
   if (r.status !== 0) failed.push(file);
 }
 console.log('\n' + (failed.length ? 'FAILED: ' + failed.join(', ') : 'All browser suites passed [' + browsers + '].'));

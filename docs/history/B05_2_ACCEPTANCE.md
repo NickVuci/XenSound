@@ -21,7 +21,7 @@ Scope: [proposal §13](B05_1CDE_ARCHITECTURE_PROPOSAL.md#13-proposed-b052-increm
 
 ## 2. Exit criteria
 
-Criteria from [XENSOUND_PLAN.md](XENSOUND_PLAN.md#b052--fundamental-synthesis-and-expressive-control). Local results: Chromium 158 headless, 48 kHz OfflineAudioContext, 2026-12-05.
+Criteria from [XENSOUND_PLAN.md](XENSOUND_PLAN.md#b052--fundamental-synthesis-and-expressive-control-current-acceptance-record). Local results: Chromium 158 headless, 48 kHz OfflineAudioContext, 2026-12-05.
 
 | # | Criterion | Result | Status |
 |---|---|---|---|

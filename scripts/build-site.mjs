@@ -15,24 +15,24 @@ const pkg = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'));
 
 rmSync(site, {recursive: true, force: true});
 mkdirSync(lib, {recursive: true});
-await import('../packages/xen-audio/scripts/build-lab.mjs');
+await import('./build-lab.mjs');
 for (const page of ['index.html', 'studio.html']) copyFileSync(resolve(root, 'dist/xensound-lab', page), resolve(site, page));
 copyFileSync(resolve(root, 'LICENSE'), resolve(site, 'LICENSE.txt'));
 writeFileSync(resolve(site, '.nojekyll'), '');
 
-// The bundle's public surface is the package's own top level (index.mjs).
+// The bundle's public surface is the package's own top level (src/index.mjs).
 const bundle = resolve(lib, 'xensound.browser.js');
-await build({absWorkingDir: root, entryPoints: ['index.mjs'], bundle: true, format: 'esm', platform: 'browser',
+await build({absWorkingDir: root, entryPoints: ['src/index.mjs'], bundle: true, format: 'esm', platform: 'browser',
   outfile: bundle, legalComments: 'inline', logLevel: 'warning'});
 
 // It must load and export exactly what the source does before it can be published.
-const [built, source] = await Promise.all([import(pathToFileURL(bundle)), import('../index.mjs')]);
+const [built, source] = await Promise.all([import(pathToFileURL(bundle)), import('../src/index.mjs')]);
 const groups = ['instruments', 'synthesis', 'offline', 'analysis'];
 const names = module => [...Object.keys(module).filter(name => !groups.includes(name)),
   ...groups.flatMap(group => Object.keys(module[group]).map(name => group + '.' + name))].sort();
 const [a, b] = [names(built), names(source)];
 const missing = b.filter(n => !a.includes(n)), extra = a.filter(n => !b.includes(n));
-if (missing.length || extra.length) throw new Error('Library bundle differs from index.mjs: ' + JSON.stringify({missing, extra}));
+if (missing.length || extra.length) throw new Error('Library bundle differs from src/index.mjs: ' + JSON.stringify({missing, extra}));
 
 // package.json may name a version tag; the lock file always has the commit that was installed.
 const lock = JSON.parse(readFileSync(resolve(root, 'package-lock.json'), 'utf8'));

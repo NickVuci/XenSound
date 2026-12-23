@@ -2,7 +2,7 @@
 
 Status: **Locally verified** (Chromium, development container). Not yet CI verified. Measurement and documentation only: no synthesis, scheduling, envelope, gain or schema behaviour was changed.
 
-Audited executable: `packages/xen-audio/index.mjs` at branch point `4fcbdf8` (product code identical to accepted executable `ff0037e`; see [README](README.md#branch-point)). Baseline data: [`baseline-chromium.json`](baseline-chromium.json), produced by [`packages/xen-audio/bench/baseline.mjs`](../../packages/xen-audio/bench/baseline.mjs).
+Audited executable: `packages/xen-audio/index.mjs` at branch point `4fcbdf8` (product code identical to accepted executable `ff0037e`; see [README](README.md#branch-point)). Baseline data: [`baseline-chromium.json`](baseline-chromium.json), produced by [`packages/xen-audio/bench/baseline.mjs`](../../bench/baseline.mjs).
 
 ## 1. Integration map (who actually makes sound)
 
