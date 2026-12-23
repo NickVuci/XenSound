@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **XenSound has its own site** (D-061). `npm run build:site` builds the lab, the Spectral Studio and the
+  whole library as one ES module; CI publishes them at `https://nickvuci.github.io/XenSound/` once every
+  test has passed on `main`. The library used to be built and served by XenCore; that address forwards
+  here. A browser test checks that the published file exports the same names and renders the same audio
+  as the source.
+- The lab and the Spectral Studio link to each other.
+- CI runs once per change (pull requests and `main`), not twice.
+- `AGENTS.md`: what belongs here, what it may import, how to test and ship.
+
 ## 0.3.0 — 2026-12-14: performance audit and readiness Stage 1
 
 ### Performance audit (2026-12-13)
