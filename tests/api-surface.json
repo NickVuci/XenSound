@@ -213,5 +213,17 @@
   "powerSpectrum",
   "rms",
   "truePeak"
+ ],
+ "project": [
+  "convertInstrument",
+  "createTrackMix",
+  "definitionAvailable",
+  "editInstrument",
+  "hasProjectAsset",
+  "playableInstrument",
+  "projectSoundReport",
+  "renderSong",
+  "sampleZones",
+  "soundPlayback"
  ]
 }

@@ -8,7 +8,7 @@
 // hybrid engine, D-049).
 import {validateInstance, resolveVoiceParameters, costPerVoice, tailSecondsFor} from './sound/instrument.mjs';
 import {findEngine, getExpressionHandler, getInstanceAdapter, registeredEngines} from './sound/registry.mjs';
-import {MIN_FREQUENCY, MAX_FREQUENCY, isAudibleFrequency} from "../xen-math/frequency.mjs";
+import {MIN_FREQUENCY, MAX_FREQUENCY, isAudibleFrequency} from 'xencore';
 import {checkLimiterOptions, loadLimiter, createLimiterNode, limiterLatencyFrames, LIMITER_DEFAULTS} from './limiter.mjs';
 export {MIN_FREQUENCY, MAX_FREQUENCY, isAudibleFrequency, LIMITER_DEFAULTS};
 

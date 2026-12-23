@@ -1,5 +1,2 @@
 node_modules/
 dist/
-.xen-staged.json
-/packages/xen-math/
-/public/xen-tune-core.browser.js

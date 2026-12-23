@@ -5,21 +5,25 @@ For people and coding assistants. If something here stops being true, fix it in 
 ## What this repository owns
 
 Everything that makes or measures sound: voices, instruments, synthesis, modulation, mixing, the output
-stage, offline rendering, audio analysis, and the two lab pages. It takes frequencies in Hz and times in
-seconds, and knows nothing about notes, scales or projects.
+stage, offline rendering, audio analysis, and the two lab pages. The engine takes frequencies in Hz and times
+in seconds, and knows nothing about notes or scales.
 
-Elsewhere: tuning maths, notes, rhythm and playback position are in
+One entry point, `project`, plays a XenCore project and renders it to WAV, and tells XenCore what a valid
+instrument is. Nothing else here may depend on it.
+
+Elsewhere: tuning maths, notes, rhythm, playback position and the project file are in
 [XenCore](https://github.com/NickVuci/XenCore); the piano roll and the app around it are in
 [XenStudio](https://github.com/NickVuci/XenStudio).
 
 ## What it may import
 
-Only XenCore's maths (`packages/xen-math`), copied in at install from the commit pinned in
-`package.json`. Never XenStudio, a lesson or any other app, and no npm package at run time.
+Only XenCore, as the package `xencore`. It is a peer dependency, so an app and XenSound share one copy; the
+version tests run with is pinned under `devDependencies`. Never XenStudio, a lesson or any other app, and no
+other npm package at run time.
 
 ## Rules
 
-- **The five entry points are the API** (`index`, `instruments`, `synthesis`, `offline`, `analysis`).
+- **The six entry points are the API** (`index`, `instruments`, `synthesis`, `offline`, `analysis`, `project`).
   `tests/api-surface.json` freezes what they export. Changing it is a deliberate API change: say so in
   the changelog.
 - **Sound never changes by accident.** Don't widen a tolerance, regenerate a calibration or drop a check
@@ -35,6 +39,7 @@ npm ci
 npm test                                    # Node suites, about 10 seconds
 npx playwright install chromium             # once
 npm run build:site && npm run test:browser  # every browser suite, in Chromium
+npm run test:nightly                        # the long renders; also runs every night
 ```
 
 ## Ship
@@ -43,4 +48,8 @@ Work on a branch and open a pull request; don't push to `main`. CI runs everythi
 and WebKit (about 4 minutes). Merge when it is green. Merging publishes the lab and the library at
 <https://nickvuci.github.io/XenSound/>, after the same tests pass again on `main`.
 
-XenStudio keeps the XenSound commit it is pinned to until its own `package.json` is changed.
+If a file that apps install changed, the merge also gets a version tag: `v0.4.0`, then `v0.4.1` and so on by
+itself. When a change breaks apps (a public name removed or renamed, or a different sound), raise the second
+number of `version` in `package.json` in the same pull request, and the next tag is `v0.5.0`.
+
+XenStudio keeps the tag it is pinned to until its own `package.json` is changed.

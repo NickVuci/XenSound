@@ -13,7 +13,7 @@
 // which case it scales `fx.trim`.
 import '../register.mjs';
 import {validatePreset, resolveValues} from '../../sound/instrument.mjs';
-import * as XM from '../../../xen-math/index.mjs';
+import * as XM from 'xencore';
 import {harmonicSpectrum, selectedHarmonicSpectrum, mappedSpectrum, stretchedSpectrum, freeBarSpectrum, validateSpectrum} from '../spectra.mjs';
 import {HYBRID, hybridCost, costRating} from './definition.mjs';
 import {BANK_CALIBRATION} from './bank-calibration.mjs';

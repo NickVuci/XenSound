@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import { createXenAudioEngine, instruments, synthesis, offline, analysis, isAudibleFrequency } from '../index.mjs';
-import { isAudibleFrequency as validate } from '../packages/xen-math/frequency.mjs';
+import { isAudibleFrequency as validate } from 'xencore';
 
 test('XenSound loads without a browser and shares the XenCore frequency contract', () => {
   assert.equal(typeof createXenAudioEngine, 'function');
@@ -13,10 +13,10 @@ test('XenSound loads without a browser and shares the XenCore frequency contract
   assert.equal(isAudibleFrequency, validate);
 });
 
-// The public API is exactly these five entry points. Apps (XenStudio and everything after it) import
+// The public API is exactly these six entry points. Apps (XenStudio and everything after it) import
 // only them; every other file is internal. Changing what an entry point exports is an API change:
 // update tests/api-surface.json in the same commit, and say so in the changelog.
-const ENTRIES = {engine: 'index.mjs', instruments: 'instruments.mjs', synthesis: 'synthesis.mjs', offline: 'offline.mjs', analysis: 'analysis.mjs'};
+const ENTRIES = {engine: 'index.mjs', instruments: 'instruments.mjs', synthesis: 'synthesis.mjs', offline: 'offline.mjs', analysis: 'analysis.mjs', project: 'project.mjs'};
 
 test('public API surface matches tests/api-surface.json', async () => {
   const expected = JSON.parse(readFileSync(new URL('./api-surface.json', import.meta.url), 'utf8'));

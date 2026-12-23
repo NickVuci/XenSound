@@ -1,0 +1,33 @@
+name: Nightly
+# What takes too long for a pull request. It reports and never blocks: a red run means main needs a look.
+#   long exports     a dense song rendered to WAV, all at once and in chunks
+#   cost forecast    the cost predicted before Play against what the engine really needs, over a whole song
+#   sound edits      random edits to notes and sound, checked against an independent model
+# Pull requests that change one of these tests run it before they merge. The benchmark is bench.yml.
+on:
+  schedule:
+    - cron: '47 3 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths: ['.github/workflows/nightly.yml', 'packages/xen-audio/tests/*.nightly.mjs', 'packages/xen-audio/tests/render-long-export.mjs',
+      'packages/xen-audio/tests/render-forecast.mjs', 'packages/xen-audio/tests/fixtures/tidal-prism.mjs']
+permissions:
+  contents: read
+concurrency:
+  group: nightly-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  long:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:nightly

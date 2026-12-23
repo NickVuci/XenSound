@@ -17,8 +17,10 @@ for (const [page, script] of [['index.html', 'lab.mjs'], ['studio.html', 'studio
     platform: 'browser', target: ['es2022'], write: false, legalComments: 'inline', minify: false});
   const code = result.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
   let text = html.replace('<link rel="stylesheet" href="./lab.css">', () => '<style>' + css + '</style>');
+  // The import map finds XenCore for a page served from the repository; the bundle has it inside.
+  text = text.replace(/<script type="importmap">.*?<\/script>\n/, '');
   text = text.replace('<script type="module" src="./' + script + '"></script>', () => '<script>' + code + '</script>');
-  if (text.includes('./lab.') || text.includes('./studio.')) throw Error(page + ': portable build left a relative reference.');
+  if (text.includes('./lab.') || text.includes('./studio.') || text.includes('importmap')) throw Error(page + ': portable build left a relative reference.');
   await writeFile(new URL(page, out), text);
   console.log('Built dist/xensound-lab/' + page + ' (' + Buffer.byteLength(text) + ' bytes).');
 }

@@ -249,4 +249,4 @@ and effects (D-031).
 
 Tests: `npm test` (Node) and `npm run test:browser` (real browsers; `tests/render-convert.mjs`
 compares every converted preset with `tests/fixtures/legacy-reference.json`). The lab and Spectral
-Studio are in `lab/`; `npm run build` writes their portable files to `dist/xensound-lab/`.
+Studio are in `lab/`; `npm run build:lab` writes their portable files to `dist/xensound-lab/`.

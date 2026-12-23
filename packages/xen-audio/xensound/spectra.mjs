@@ -14,7 +14,7 @@
 //           | {kind: 'model', model, ...}   physical model parameter (stiff string, free bar)
 //           | {kind: 'measured', source}    measured ratio with a cited source
 //           | {kind: 'user'}                entered by hand
-import * as X from '../../xen-math/index.mjs';
+import * as X from 'xencore';
 
 const freeze = Object.freeze;
 export const SPECTRUM_FORMAT = 'xs-spectrum-1';
