@@ -8,6 +8,13 @@ modulation, mixing, the output stage and offline rendering. Pitch is always phys
 the audio clock, so any tuning works. Frequency limits and exact spectral maths come from
 [XenCore](https://github.com/NickVuci/XenCore). Status: [docs/STATUS.md](docs/STATUS.md).
 
+- **Hear it:** the [XenSound Lab](https://nickvuci.github.io/XenSound/) and the
+  [Spectral Studio](https://nickvuci.github.io/XenSound/studio.html).
+- **Use it without a build step:** `https://nickvuci.github.io/XenSound/lib/xensound.browser.js` is the
+  whole library as one ES module, always the latest `main` that passed every test (`lib/version.json`
+  names the commit). The engine is at the top level; the other entry points are the exports
+  `instruments`, `synthesis`, `offline` and `analysis`.
+
 ## Public API
 
 An app imports XenSound through these five files and nothing else. Their exports are frozen by
@@ -47,9 +54,12 @@ Node.js 22 or newer. `npm ci`, then:
 
 - `npm test`: Node suites (mocked Web Audio graphs, maths, API surface).
 - `npm run build`: the portable lab and Spectral Studio in `dist/xensound-lab/`.
+- `npm run build:site`: the same two pages plus the one-file library, as published, in `dist/pages/`.
 - `npx playwright install chromium` once, then `npm run test:browser`: every real-browser suite.
-  `XEN_BROWSERS=chromium,firefox,webkit` runs all three engines. CI runs unit tests and all three
-  browsers on every push and pull request.
+  `XEN_BROWSERS=chromium,firefox,webkit` runs all three engines.
+
+CI runs the unit tests and all three browsers on every pull request, and again on `main` before it
+publishes. How to work here: [AGENTS.md](AGENTS.md).
 
 XenCore is pinned by Git commit in `package.json` (`git+https://…/XenCore.git#<commit>`). To update
 it, change the commit and run `npm install`, then commit both manifests together. Installation

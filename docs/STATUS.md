@@ -1,6 +1,6 @@
 # XenSound status
 
-Last updated 2026-12-14 (0.3.0). This page is the current truth. The B.05 records in
+Last updated 2026-12-23 (0.3.0). This page is the current truth. The B.05 records in
 [history](history/README.md) describe how the engine was built; the performance audit is on branch
 `audit/performance-2026-12-13` (`docs/audit-2026-12-13/`).
 
@@ -40,7 +40,8 @@ Last updated 2026-12-14 (0.3.0). This page is the current truth. The B.05 record
 | Live load meter (`getStatus().load`) | Working | `budget-racks.test.mjs` |
 | Device calibration (`calibrateDevice`) and profiles | Working, approximate: reference laptop probes 128–192 voices against a ceiling of 192, 5–8 s (the audit asked for ±25% and < 6 s) | `render-calibrate.mjs`, `profiles.test.mjs`, `bench/results/laptop-check-2026-12-14.json` |
 | Portable single-file pages (`file://`, worklets via data URL) | Verified | `lab.mjs`, `studio.mjs` portable runs |
-| CI | Unit tests on every push; all browser suites in Chromium, Firefox and WebKit | `.github/workflows/verify.yml` |
+| CI | Unit tests and all browser suites in Chromium, Firefox and WebKit, on every pull request and on `main` | `.github/workflows/verify.yml` |
+| Published lab and one-file library (`https://nickvuci.github.io/XenSound/`), only from a `main` that passed everything (D-061) | Verified: the library renders what the source renders within 1e-6 | `library.mjs`, `scripts/build-site.mjs` |
 | Performance regressions | Nightly offline benchmark (presets, effects, export) against committed baselines, Chromium and Firefox; runs from `main` | `.github/workflows/bench.yml`, `bench/perf.mjs`, `bench/compare.mjs` |
 
 ## Open
@@ -55,15 +56,17 @@ Last updated 2026-12-14 (0.3.0). This page is the current truth. The B.05 record
 - **Conversion losses** (reported by `toHybrid`, none in the factory presets): a third subtractive
   oscillator that is neither a sub-octave nor a detuned copy, FM operator bias, FM fixed-Hz index
   tracking during glides.
-- **Known issue: chunked export is intermittently wrong.** On XenStudio's Tidal Prism fixture a
-  chunked render sometimes differs from the upfront render by one note, from its onset to the end of
-  its release (121 to 11 561 LSB; about 1 in 4 to 1 in 10 renders under load). The chunked render is
-  the one that differs. Waiting for processors before each resume (D-058) did not fix it: it recurred
-  on 2026-12-14 with no late-voice error. Cause unknown; effects sections and the mixer are ruled out
-  (none are built in the failing case). XenStudio exports upfront until it is fixed (correct, but slow
-  on dense songs). XenSound's own chunked-render tests pass, on lighter songs.
-  XenStudio's CI runs unit tests and the build only: its browser suite runs locally
-  (`node apps/workstation/tests/browser.mjs`).
+- **Known issue: an export is sometimes wrong by one note.** On XenStudio's Tidal Prism fixture a
+  chunked render sometimes differs from the upfront render by one note, from its onset to the end of its
+  release (121 to 11 561 LSB; about 1 in 4 to 1 in 10 renders under load). The chunked render is the one
+  that differs. Waiting for processors before each resume (D-058) did not fix it: it recurred on
+  2026-12-14 with no late-voice error. An upfront render may not be safe either: on 2026-12-23, in
+  XenStudio's first nightly run on GitHub (Chromium), a second upfront export and a chunked export both
+  differed from the first upfront export by the same 1 730 LSB, which points at that first one. Ten
+  upfront renders in a row on another machine under load were equal. Cause unknown; effects sections and
+  the mixer are ruled out (none are built in the failing case). XenStudio exports upfront until it is
+  fixed (slower on dense songs, and wrong far less often). XenSound's own chunked-render tests pass, on
+  lighter songs.
 - **Owner review** of D-037 to D-060.
 - **Not started, and parked by scope:** shared send buses (G-4.3), adaptive oversampling (G-4.4),
   SIMD (G-5.2), the SharedArrayBuffer control ring (G-5.3), the Worker offline renderer and freezing
