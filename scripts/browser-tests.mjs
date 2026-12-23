@@ -1,6 +1,7 @@
 // Runs every real-browser XenSound suite (native Web Audio PCM, AudioWorklet, labs) in sequence.
 //   npm run test:browser                       Chromium
 //   XEN_BROWSERS=chromium,firefox,webkit npm run test:browser
+//   ... --nightly                              the long renders instead, which take minutes
 // The portable lab, Spectral Studio and published library checks need `npm run build:site` first; they
 // are skipped (with a message) when its output is missing. Exits 1 if any suite fails, after running
 // all of them.
@@ -15,7 +16,10 @@ const lab = resolve(root, 'dist/xensound-lab/index.html'), studio = resolve(root
 const library = resolve(root, 'dist/pages/lib/xensound.browser.js');
 const browsers = process.env.XEN_BROWSERS ?? 'chromium';
 
-const suites = [
+const suites = process.argv.includes('--nightly') ? [
+  ['render-long-export.mjs', {}],
+  ['render-forecast.mjs', {}],
+] : [
   ['render.mjs', {}, 'chromium'],            // native oscillator PCM (Chromium-only by design)
   ['render-convert.mjs', {}],
   ['render-xensound.mjs', {}],
@@ -26,6 +30,7 @@ const suites = [
   ['render-cost-timeline.mjs', {}],
   ['render-calibrate.mjs', {}],
   ['calibrate-hybrid.mjs', {}],
+  ['render-project.mjs', {}],
   ['lab.mjs', existsSync(lab) ? {XEN_LAB_PORTABLE: lab} : {}],
   ['studio.mjs', existsSync(studio) ? {XEN_STUDIO_PORTABLE: studio} : {}],
   ...(existsSync(library) ? [['library.mjs', {}]] : []),

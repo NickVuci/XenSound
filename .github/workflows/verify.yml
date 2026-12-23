@@ -5,6 +5,7 @@ name: Verify XenSound
 #           library) in Chromium, Firefox and WebKit. Any failed check fails the job.
 # publish:  on main only, once both pass, the lab and the library go to
 #           https://nickvuci.github.io/XenSound/ (needs Settings > Pages > Source: GitHub Actions).
+# tag:      then the version tag that apps install, if any file they install has changed.
 on:
   pull_request:
   push:
@@ -91,3 +92,22 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  tag:
+    needs: publish
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Tag this version, if the library changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(node scripts/next-tag.mjs)
+          if [ -z "$tag" ]; then echo "No change to the library since the last tag." >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$tag" -f "sha=$GITHUB_SHA" --silent
+          echo "Tagged $tag." >> "$GITHUB_STEP_SUMMARY"

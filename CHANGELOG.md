@@ -1,7 +1,19 @@
 # Changelog
 
-## Unreleased
+## Unreleased: 0.4.0
 
+- **XenSound plays XenCore projects** (D-062). A sixth entry point, `@nickvuci/xensound/project`, has what
+  XenStudio kept for itself: `soundPlayback` for XenCore's transport, `renderSong` for WAV files,
+  `createTrackMix`, what a project will lose on this build, and the instrument edits that need to know what a
+  parameter means. Importing it gives XenCore the rules for instruments, automation, mixes and samples.
+  `renderSong(document, options)` and `soundPlayback(engine, getDocument, options)` now take an options object,
+  and `renderSong` plays any recorded audio the app hands it instead of knowing about XenStudio's microphone.
+- **XenCore is an ordinary package** (D-063), a peer dependency called `xencore`. The script that copied its
+  files in is gone, and so are the `prepare` and `build` scripts (`build:lab` now), so installing XenSound from
+  Git builds nothing. The published one-file library is unchanged.
+- **Version tags.** A merge that changes a file apps install is tagged `v0.4.0`, `v0.4.1` and so on.
+- New browser suite `render-project.mjs`: XenCore's sample projects through the transport, and WAV timing,
+  pitch, track levels and recordings. New nightly run with the long renders that XenStudio used to do.
 - **XenSound has its own site** (D-061). `npm run build:site` builds the lab, the Spectral Studio and the
   whole library as one ES module; CI publishes them at `https://nickvuci.github.io/XenSound/` once every
   test has passed on `main`. The library used to be built and served by XenCore; that address forwards
