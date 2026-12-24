@@ -319,7 +319,7 @@ Common rules (any option):
 7. A standalone "XenSound lab" page (not the workstation) to audition presets on arbitrary Hz and glides. This keeps B.05.2 out of workstation code.
 8. Pulse-width modulation and PM wait for the worklet runtime (B.05.3/4); static pulse widths are possible via `PeriodicWave`.
 
-Exit criteria are listed in [XENSOUND_PLAN.md](XENSOUND_PLAN.md#b052--fundamental-synthesis-and-expressive-control).
+Exit criteria are listed in [XENSOUND_PLAN.md](XENSOUND_PLAN.md#b052--fundamental-synthesis-and-expressive-control-current-acceptance-record).
 
 ## 14. Decisions requested
 

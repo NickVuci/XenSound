@@ -95,7 +95,7 @@ The owner's condition (D-020) was that XenCore's MVP be ready first; it merged t
 
 ## B.06 guided evaluation
 
-B.05.8–9 are integrated on master via [PR #13](https://github.com/NickVuci/XenCore/pull/13). [B.06](../B06_INTEGRATED_EVALUATION.md) carries the acceptance tasks into workstation Test Mode. It adds controlled, level-matched listening comparisons with recorded A/B assignment and distinct subjective ratings. The existing B.05.9 native PCM and cost checks remain objective evidence. Owner listening and physical-device runs remain open.
+B.05.8–9 are integrated on master via [PR #13](https://github.com/NickVuci/XenCore/pull/13). [B.06](https://github.com/NickVuci/XenCore/blob/v0.1.1/docs/B06_INTEGRATED_EVALUATION.md) carries the acceptance tasks into workstation Test Mode. It adds controlled, level-matched listening comparisons with recorded A/B assignment and distinct subjective ratings. The existing B.05.9 native PCM and cost checks remain objective evidence. Owner listening and physical-device runs remain open.
 
 ## XenSound Studio (release candidate)
 
